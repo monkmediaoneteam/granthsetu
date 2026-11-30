@@ -97,7 +97,7 @@ console.log(`[3] Download token minted and cryptographically verified.`);
 
 // 4. Test PDF Stamping on sample file
 const samplePdfBytes = readFileSync(new URL("../public/sample.pdf", import.meta.url));
-const stampText = `Licensed to ${testEmail} · Order #${testOrderId} · Pustiq`;
+const stampText = `Licensed to ${testEmail} · Order #${testOrderId} · Granthsetu`;
 const stampedBytes = await stampPdf(samplePdfBytes, stampText);
 const reloaded = await PDFDocument.load(stampedBytes);
 assert.ok(reloaded.getPageCount() >= 1, "Stamped PDF must load and have at least 1 page");

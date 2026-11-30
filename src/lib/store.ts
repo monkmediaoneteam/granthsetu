@@ -9,7 +9,7 @@
 
 export const STORE = {
   /** Shown in the navbar, page titles and emails. */
-  name: process.env.NEXT_PUBLIC_STORE_NAME || 'Pustiq',
+  name: process.env.NEXT_PUBLIC_STORE_NAME || 'Granthsetu',
 
   /** Small label above the headline. */
   kicker: "Digital editions",

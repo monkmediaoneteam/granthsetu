@@ -35,7 +35,7 @@ assert.match(layoutSource, /@fontsource-variable\/geist"/);
 assert.doesNotMatch(layoutSource, /geist-mono/, "labels use the sans font; mono hurt readability");
 assert.doesNotMatch(layoutSource, /bricolage|mukta|fraunces|manrope/i);
 const tokens = fs.readFileSync(path.join(root, "styles/tokens.css"), "utf8");
-for (const token of ["--bg-2: #fafaf7", "--brand: #2f7a4d", "--gold: #b9852e", "--forest: #0b2416", "--ink: #0a0e0c", "--cream: #f4f1e6"]) assert.ok(tokens.includes(token), token);
+for (const token of ["--bg-2: #f7f6f0", "--brand: #2f7a4d", "--gold: #a8741f", "--forest: #0b2416", "--ink: #0a0e0c", "--cream: #f4f1e6"]) assert.ok(tokens.includes(token), token);
 assert.doesNotMatch(fs.readFileSync(path.join(root, "app/globals.css"), "utf8"), /Fraunces|Manrope|Bricolage|Mukta/);
 const styleSources = fs.readdirSync(path.join(root, "styles")).map((f) => fs.readFileSync(path.join(root, "styles", f), "utf8")).join("\n")
   + fs.readFileSync(path.join(root, "app/globals.css"), "utf8");
@@ -409,7 +409,7 @@ async function checkHomepage() {
   assert.match(urls, /category\/science/);
   const Header = load("components/StoreHeader.tsx", { "next/navigation": { usePathname: () => "/", useRouter: () => ({ push() {} }) } }).default;
   const previews = { fiction: [{ slug: "real-book", title: "Actual title", cover: "/assets/book1.png" }] };
-  const header = renderToStaticMarkup(React.createElement(Header, { name: "Pustiq", nav, previews,
+  const header = renderToStaticMarkup(React.createElement(Header, { name: "Granthsetu", nav, previews,
     announcement: { title: "Festive reads: up to 20% off", link_url: "/search?offer=1" } }));
   assert.match(header, /Festive reads: up to 20% off/);
   assert.match(header, /href="\/category\/fiction"/);

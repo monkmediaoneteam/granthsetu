@@ -1,5 +1,5 @@
 /**
- * Dynamic Image Placeholders System for Inventayu Books (Pustiq)
+ * Dynamic Image Placeholders System for Inventayu Books (Granthsetu)
  * Provides brand-consistent, book-focused, responsive SVG placeholders
  * for Hero banners, Side promo cards, Category tiles, Book covers, and Authors.
  */

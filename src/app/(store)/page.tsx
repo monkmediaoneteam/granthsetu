@@ -4,7 +4,7 @@ import { bestsellerSlugs, getCategories, getPublishedAuthors, getStoreBooks } fr
 import { buildHome, sectionsAt } from "@/lib/home";
 import { getSiteSettings } from "@/lib/site-settings";
 import { resolveLayout, sectionFrame, type ResolvedSection } from "@/lib/home-sections";
-import { siteUrl } from "@/lib/store";
+import { siteUrl, STORE } from "@/lib/store";
 import { seoMetadata, SeoHead } from "@/lib/seo-meta";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import Featured from "@/components/home/Featured";
@@ -13,6 +13,8 @@ import LanguageStrip from "@/components/home/LanguageStrip";
 import AuthorChips from "@/components/home/AuthorChips";
 import FaqGrid from "@/components/home/FaqGrid";
 import ShopStrip from "@/components/home/ShopStrip";
+import HomeHero from "@/components/home/HomeHero";
+import ServiceStrip from "@/components/home/ServiceStrip";
 import { ImageOverlay, ImageText, RichText } from "@/components/home/ContentSections";
 import { SectionList } from "@/components/home/BannerSectionView";
 
@@ -36,15 +38,13 @@ export default async function Home() {
   function draw({ type, settings: o, blocks }: ResolvedSection) {
     switch (type) {
       case "top": {
-        const main = at("home-top-main"), side = at("home-top-side");
-        // Banner sections are placed by the admin (Admin > Banners > Sections); each position renders its sections in order.
-        return (main.length > 0 || side.length > 0) && <div className={`wrap home-top${side.length ? "" : " home-top-full"}`}>
-          <div className="home-main"><SectionList list={main} eager /></div>
-          {side.length > 0 && <div className="home-side"><SectionList list={side} /></div>}
-        </div>;
+        // One full-width top: the admin's banners (Admin > Banners > Sections), else the store's own hero with real covers.
+        const main = at("home-top-main");
+        const covers = [...(home.rails.find((r) => r.key === "bestsellers")?.books ?? []), ...books].filter((b, i, all) => b.cover && all.findIndex((x) => x.slug === b.slug) === i).slice(0, 3).map(({ slug, title, cover }) => ({ slug, title, cover }));
+        return <div className="wrap home-top"><div className="home-main">{main.length > 0 ? <><h1 className="sr-only">{STORE.name}: digital books, delivered instantly</h1><SectionList list={main} eager /></> : <HomeHero covers={covers} />}</div></div>;
       }
       case "quick-links":
-        return <ShopStrip links={blocks.map((b) => ({ label: str(b.settings.label), href: str(b.settings.href), icon: str(b.settings.icon) })).filter((l) => l.label)} columns={num(o.columns, 6)} />;
+        return <><ServiceStrip /><ShopStrip links={blocks.map((b) => ({ label: str(b.settings.label), href: str(b.settings.href), icon: str(b.settings.icon) })).filter((l) => l.label)} columns={num(o.columns, 6)} /></>;
       case "categories":
         return <CategoryTiles tiles={home.categoryTiles.slice(0, num(o.limit, 12)).map(({ slug, name, count, image, covers: c }) => ({ slug, name, count, image, covers: c }))}
           heading={str(o.heading)} subheading={str(o.subheading)} linkLabel={str(o.link_label)} tileWidth={num(o.tile_width, 200)} />;

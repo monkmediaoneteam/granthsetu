@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "@fontsource-variable/nunito";
 import "@fontsource-variable/geist";
 import { STORE, siteUrl } from "@/lib/store";
 import { getPageSeo } from "@/lib/seo-store";

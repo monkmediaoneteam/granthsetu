@@ -434,7 +434,7 @@ try {
   await expect(rail.locator('a[aria-current="page"]')).toContainText('/terms');
   const sitemapBefore = await (await page.request.get(`${base}/sitemap.xml`)).text();
   assert.ok(sitemapBefore.includes(`${base}/terms</loc>`), 'terms is in the sitemap by default');
-  const defaultTitle = 'Terms of Use | Pustiq';
+  const defaultTitle = 'Terms of Use | Granthsetu';
   await expect(page.getByTestId('serp-title')).toHaveText(defaultTitle);
   await page.goto(`${base}/terms`);
   await expect(page).toHaveTitle(defaultTitle);
@@ -509,18 +509,18 @@ try {
   // Site defaults apply to pages that set nothing.
   await page.goto(`${base}/admin/seo?page=*`, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 2, name: 'Site defaults' })).toBeVisible();
-  await page.getByLabel('Title suffix / template').fill('%s :: Pustiq Store');
-  await expect(page.getByTestId('template-sample')).toHaveText('Terms of Use :: Pustiq Store');
+  await page.getByLabel('Title suffix / template').fill('%s :: Granthsetu Store');
+  await expect(page.getByTestId('template-sample')).toHaveText('Terms of Use :: Granthsetu Store');
   await page.getByRole('button', { name: 'Save SEO' }).click();
   await expect(page).toHaveURL(/page=\*&saved=1/);
   await page.goto(`${base}/privacy`);
-  await expect(page).toHaveTitle('Privacy Policy :: Pustiq Store');
+  await expect(page).toHaveTitle('Privacy Policy :: Granthsetu Store');
   await page.goto(`${base}/admin/seo?page=*`, { waitUntil: 'networkidle' });
   page.once('dialog', (d) => d.accept().catch(() => {}));
   await page.getByRole('button', { name: 'Reset to defaults' }).click();
   await expect(page).toHaveURL(/page=\*&saved=reset/);
   await page.goto(`${base}/privacy`);
-  await expect(page).toHaveTitle('Privacy Policy | Pustiq');
+  await expect(page).toHaveTitle('Privacy Policy | Granthsetu');
   // Reset to defaults removes the override.
   await page.goto(`${base}/admin/seo?page=/terms`, { waitUntil: 'networkidle' });
   page.once('dialog', (d) => d.accept().catch(() => {}));
