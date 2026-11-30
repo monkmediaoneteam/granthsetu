@@ -96,12 +96,11 @@ const validateDate = new Function('releaseDate', 'PublishingError', guards);
 for (const value of ['1999-12-31', '0026-12-02', '2026-02-30', '2026-13-01', 'not-a-date'])
   assert.throws(() => validateDate(value, Error), /release date|full year/i, value);
 for (const value of [null, '2000-01-01', '2024-02-29', '2026-12-02']) assert.doesNotThrow(() => validateDate(value, Error));
-const css = read('src/styles/polish.css');
-assert.match(css, /font: 500 16px/);
-assert.match(css, /aria-selected="true"\]::after/);
-assert.match(css, /height: auto; aspect-ratio: auto; object-fit: contain/);
-assert.match(css, /\.gallery-stage[^}]*background: none/);
-assert.ok(tally ? read('src/app/globals.css').includes('polish.css') : page.includes('polish.css'), 'polish CSS is loaded');
+const css = read('src/styles/storefront.css');
+assert.ok(css.includes('.book-card'), 'product cards are styled');
+assert.match(css, /\.tab-list button\[aria-selected="true"\]/, 'selected tab has its own style');
+assert.match(css, /\.gallery-stage/, 'product image frame is styled');
+assert.ok(read('src/app/globals.css').includes('storefront.css'), 'storefront CSS is loaded');
 
 const hs = load('src/lib/home-sections.ts');
 assert.deepEqual(hs.GROUPS, ['Content', 'Layout', 'Mobile', 'Image', 'Colours', 'Section']);

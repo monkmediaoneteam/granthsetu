@@ -1,4 +1,4 @@
-# Pustiq
+# Granthsetu
 
 A specialist digital bookstore for Ayurveda, phytopharmaceuticals, and natural
 products, with books from multiple authors and publishers. Store identity is

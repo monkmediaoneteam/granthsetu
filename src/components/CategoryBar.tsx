@@ -15,7 +15,7 @@ export default function CategoryBar({ nav, previews }: { nav: { primary: NavCate
       : <Link href="/search">All books</Link>}
     <Link href="/search?sort=new">New arrivals</Link>
     <Link href="/search?sort=popular">Bestsellers</Link>
-    {nav.primary.map((c) => {
+    {nav.primary.slice(0, 4).map((c) => {
       const covers = coversFor(c);
       if (!c.children.length && !covers.length) return <Link key={c.slug} href={`/category/${c.slug}`}>{c.name}</Link>;
       return <div className="mega" key={c.slug}><Link className="mega-trigger" href={`/category/${c.slug}`}>{c.name} <ChevronDown size={14} aria-hidden="true" /></Link>
