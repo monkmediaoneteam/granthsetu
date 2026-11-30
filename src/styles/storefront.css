@@ -198,11 +198,8 @@
   .publish-stack span:last-child:not(:only-child) { transform: rotate(8deg) translateY(10px); }
   .publish-stack span:nth-child(2):not(:last-child) { z-index: 2; transform: translateY(-8px); }
   .publish-stack img { width: 100%; height: auto; }
-  .faq-grid { display: grid; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr); gap: 32px clamp(32px, 6vw, 96px); align-items: start; }
-  .faq-intro { position: sticky; top: 130px; }
-  .faq-intro h2 { font-size: clamp(28px, 3.2vw, 42px); letter-spacing: -0.03em; line-height: 1.05; }
-  .faq-intro p { margin-top: 14px; color: var(--ink-soft); font-size: 15px; }
-  .faq-intro a { color: var(--brand-deep); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+  .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .faq-one { grid-template-columns: minmax(0, 1fr); max-width: 860px; }
   .faq-item { border-radius: 20px; background: var(--bg-2); }
   .faq-item[open] { background: var(--blush); }
   .faq-item summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 18px 24px; font-weight: 800; list-style: none; cursor: pointer; }
@@ -210,7 +207,6 @@
   .faq-item summary::after { content: "+"; display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 999px; background: #fff; color: var(--brand-deep); font: 600 20px/1 var(--font-sans); transition: rotate .3s var(--ease-out); }
   .faq-item[open] summary::after { rotate: 45deg; }
   .faq-item p { padding: 0 24px 22px; color: var(--ink-soft); font-size: 15px; }
-  .faq-list { display: grid; gap: 12px; min-width: 0; }
 
   /* Image + text blocks from the admin */
   .io { position: relative; display: block; overflow: hidden; isolation: isolate; border-radius: 32px; background: var(--ink); color: #fff; }
@@ -255,7 +251,7 @@
   .rich-link { color: var(--brand-deep); text-decoration: underline; text-underline-offset: 2px; }
 
   /* ---------- Listing pages (search, category, collection, offers) ---------- */
-  .listing-banner { position: relative; overflow: hidden; margin: 18px auto 0; max-width: calc(var(--container) - 40px); padding: clamp(26px, 4vw, 48px) clamp(22px, 4vw, 48px); border-radius: 32px; background: var(--blush); }
+  .listing-banner { position: relative; overflow: hidden; margin: 18px auto 0; width: calc(100% - 2 * var(--gutter)); max-width: calc(var(--container) - 2 * var(--gutter)); padding: clamp(26px, 4vw, 48px) clamp(22px, 4vw, 48px); border-radius: 32px; background: var(--blush); }
   .listing-banner h1 { font-size: clamp(32px, 4.4vw, 56px); letter-spacing: -0.03em; line-height: 1.02; }
   .listing-banner p { max-width: 56ch; margin-top: 10px; color: var(--ink-soft); }
   .listing-art { position: absolute; right: 4%; top: 50%; width: 220px; translate: 0 -50%; border-radius: 20px; box-shadow: var(--shadow-e3); }
@@ -415,7 +411,6 @@
     .product-main { grid-template-columns: 1fr; }
     .product-gallery { position: static; }
     .faq-grid { grid-template-columns: 1fr; }
-    .faq-intro { position: static; }
     .cart-layout, .checkout-layout { grid-template-columns: minmax(0, 1fr); }
     .trust-row { grid-template-columns: 1fr 1fr; }
     .trust-row li, .trust-row li + li { padding: 20px 16px; border-left: 0; }
@@ -460,7 +455,7 @@
     .trust-row { grid-template-columns: 1fr; }
     .trust-row li, .trust-row li + li { padding: 16px 4px; }
     .footer-top { grid-template-columns: 1fr; }
-    .listing-banner { margin-inline: 14px; border-radius: 24px; }
+    .listing-banner { border-radius: 24px; }
     .listing-art { display: none; }
     .filters { position: static; padding: 0; background: none; }
     .filters-toggle { display: inline-flex; justify-self: start; min-height: 46px; }
@@ -575,4 +570,21 @@
   .buy-row > :only-child .btn-ghost:hover:not(:disabled) { background: var(--brand-deep); border-color: var(--brand-deep); }
   /* The banner on listing pages: its text lines up with the content below it. */
   .listing-banner > .wrap { max-width: none; padding-inline: 0; }
+}
+
+@layer components {
+  /* Banner carousel: no panel, no arrows. Faint dots say 'swipe for more'; the arrows and pause stay for keyboard and screen-reader users. */
+  .banner-controls { bottom: 14px; gap: 0; padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .banner-controls .round-btn { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; opacity: 0; }
+  .banner-controls .round-btn:focus-visible { position: static; width: 36px; height: 36px; margin: 0; clip: auto; opacity: 1; background: #fff; border: 1px solid var(--line-2); }
+  .banner-controls .hero-dots { gap: 0; padding: 0; }
+  .banner-controls .hero-dots button { width: 18px; height: 18px; }
+  .banner-controls .hero-dots button::before { width: 7px; height: 7px; background: #fff; opacity: .5; box-shadow: 0 0 0 1px rgb(19 24 20 / .22), 0 1px 4px rgb(19 24 20 / .25); transition: width .35s var(--ease-out), opacity .35s; }
+  .banner-controls .hero-dots button[aria-current]::before { width: 22px; opacity: 1; background: #fff; }
+}
+
+@layer components {
+  /* Carousel banners: sideways swipes belong to the banner, vertical scrolling still scrolls the page. */
+  .banner-section.layout-carousel { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+  .banner-item img { -webkit-user-drag: none; }
 }
