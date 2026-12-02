@@ -9,6 +9,7 @@ import { seoMetadata, SeoHead } from "@/lib/seo-meta";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import Featured from "@/components/home/Featured";
 import LookInside from "@/components/home/LookInside";
+import GranthsetuJourney from "@/components/home/GranthsetuJourney";
 import LanguageStrip from "@/components/home/LanguageStrip";
 import AuthorChips from "@/components/home/AuthorChips";
 import FaqGrid from "@/components/home/FaqGrid";
@@ -58,7 +59,7 @@ export default async function Home() {
         usedSlots.add(position);
         return <SectionList list={at(position)} wrap="wrap section" />;
       }
-      case "look-inside": return <LookInside books={books} heading={str(o.heading)} subheading={str(o.subheading)} limit={num(o.limit, 8)} />;
+      case "look-inside": return <><LookInside books={books} heading={str(o.heading)} subheading={str(o.subheading)} limit={num(o.limit, 8)} /><GranthsetuJourney /></>;
       case "languages": return <LanguageStrip languages={home.languages} heading={str(o.heading)} />;
       case "authors": return <AuthorChips authors={home.authors.slice(0, num(o.limit, 10))} heading={str(o.heading)} />;
       case "faq":

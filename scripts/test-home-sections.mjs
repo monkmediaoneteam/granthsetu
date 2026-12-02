@@ -56,11 +56,11 @@ assert.throws(() => cleanSection(section('faq', { blocks: Array.from({ length: t
 assert.equal(cleanSection(section('faq', { blocks: [{ id: 'A b', settings: { question: 'q', answer: 'a', junk: 1 } }] }), true).blocks[0].settings.junk, undefined);
 
 // ---- the default layout reproduces today's homepage, section for section
-const today = ['top', 'quick-links', 'categories', 'banner-slot:home-after-categories', 'rails', 'banner-slot:home-after-books', 'look-inside', 'languages', 'authors', 'banner-slot:home-before-faq', 'faq'];
+const today = ['top', 'quick-links', 'categories', 'banner-slot:home-after-categories', 'rails', 'banner-slot:home-after-books', 'look-inside', 'authors', 'languages', 'banner-slot:home-before-faq', 'faq'];
 const key = s => s.type === 'banner-slot' ? `banner-slot:${s.settings.position}` : s.type;
 assert.deepEqual(resolveLayout(undefined).map(key), today, 'no saved layout: the default order');
 assert.deepEqual(resolveLayout({ junk: true }).map(key), today, 'a damaged saved layout falls back to the default');
-assert.deepEqual(defaultLayout().sections.map(s => s.id), ['top', 'quick-links', 'categories', 'slot-after-categories', 'rails', 'slot-after-books', 'look-inside', 'languages', 'authors', 'slot-before-faq', 'faq']);
+assert.deepEqual(defaultLayout().sections.map(s => s.id), ['top', 'quick-links', 'categories', 'slot-after-categories', 'rails', 'slot-after-books', 'look-inside', 'authors', 'languages', 'slot-before-faq', 'faq']);
 const dflt = resolveLayout(null);
 assert.ok(dflt.every(s => s.enabled));
 assert.equal(dflt.find(s => s.type === 'faq').blocks.length, 6, 'the six questions the page shows today');
@@ -80,7 +80,7 @@ layout = ops.duplicateSection(dup.layout, dup.id).layout;
 const resolved = resolveLayout(layout);
 assert.equal(resolved.find(s => s.id === 'languages').enabled, false, 'a switched-off section stays in the list but is marked disabled');
 const order = resolved.map(s => s.id);
-assert.ok(order.indexOf('faq') === order.indexOf('authors') - 1 && order.indexOf('authors') < order.indexOf('slot-before-faq'), 'moved up twice');
+assert.ok(order.indexOf('faq') === order.indexOf('languages') - 1 && order.indexOf('languages') < order.indexOf('slot-before-faq'), 'moved up twice');
 const rich = resolved.filter(s => s.type === 'rich-text');
 assert.equal(rich.length, 2); assert.notEqual(rich[0].id, rich[1].id, 'a duplicate gets its own id');
 assert.equal(rich[1].settings.heading, rich[0].settings.heading, 'a duplicate keeps the settings');

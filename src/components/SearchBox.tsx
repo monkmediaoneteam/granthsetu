@@ -51,8 +51,9 @@ export default function SearchBox() {
   return <form action="/search" className="header-search" role="search" onSubmit={(e) => {
     if (expanded && active >= 0) { e.preventDefault(); setOpen(false); router.push(options[active].href); }
   }}>
+    <Search className="search-lead-icon" size={18} strokeWidth={2} aria-hidden="true" />
     <label htmlFor={`${id}-input`} className="sr-only">Search books, authors and categories</label>
-    <input ref={input} id={`${id}-input`} name="q" type="search" placeholder="Search titles, authors or ISBN" autoComplete="off" value={value}
+    <input ref={input} id={`${id}-input`} name="q" type="search" placeholder="Search titles, authors or ISBN..." autoComplete="off" value={value}
       role="combobox" aria-expanded={expanded} aria-controls={`${id}-list`} aria-autocomplete="list"
       aria-activedescendant={expanded && active >= 0 ? `${id}-opt-${active}` : undefined}
       onChange={(e) => { setValue(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)}
@@ -61,8 +62,7 @@ export default function SearchBox() {
         if (e.key === "ArrowUp" && options.length) { e.preventDefault(); setActive((i) => (i <= 0 ? options.length - 1 : i - 1)); }
         if (e.key === "Escape") { setOpen(false); setActive(-1); }
       }} />
-    <button type="submit" aria-label="Search"><Search size={19} strokeWidth={2} aria-hidden="true" /></button>
-    <kbd className="search-key" aria-hidden="true">/</kbd>
+    <button type="submit" aria-label="Search"><Search size={16} strokeWidth={2.2} aria-hidden="true" /><span>Search</span></button>
     {expanded && <ul id={`${id}-list`} role="listbox" className="suggest-list" aria-label="Suggestions">{options.map((o, i) =>
       <li key={o.key} id={`${id}-opt-${i}`} role="option" aria-selected={i === active} className={i === active ? "active" : undefined}
         onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setActive(i)}>

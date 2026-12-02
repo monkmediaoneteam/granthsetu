@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Menu, Tag } from "lucide-react";
 import Cover from "./Cover";
 import type { NavCategory } from "@/lib/navigation";
 
@@ -9,11 +9,11 @@ export default function CategoryBar({ nav, previews }: { nav: { primary: NavCate
   const all = [...nav.primary, ...nav.more];
   const coversFor = (c: NavCategory) => [...(previews[c.slug] ?? []), ...c.children.flatMap((child) => previews[child.slug] ?? [])].slice(0, 3);
   return <nav className="category-bar" aria-label="Categories"><div className="wrap category-row">
-    {all.length > 0 ? <div className="mega"><Link className="mega-trigger" href="/search">All books <ChevronDown size={14} aria-hidden="true" /></Link>
+    {all.length > 0 ? <div className="mega"><Link className="mega-trigger mega-all-btn" href="/search"><Menu size={15} strokeWidth={2.2} aria-hidden="true" /><span>All Books</span><ChevronDown size={14} aria-hidden="true" /></Link>
       <div className="mega-panel mega-all">{all.map((c) => <div key={c.slug} className="mega-links"><Link className="mega-head" href={`/category/${c.slug}`}>{c.name}</Link>
         {c.children.map((child) => <Link key={child.slug} href={`/category/${child.slug}`}>{child.name}</Link>)}</div>)}</div></div>
-      : <Link href="/search">All books</Link>}
-    <Link href="/search?sort=new">New arrivals</Link>
+      : <Link className="mega-all-btn" href="/search"><Menu size={15} strokeWidth={2.2} aria-hidden="true" /><span>All Books</span></Link>}
+    <Link href="/search?sort=new">New Arrivals</Link>
     <Link href="/search?sort=popular">Bestsellers</Link>
     {nav.primary.slice(0, 4).map((c) => {
       const covers = coversFor(c);
@@ -24,6 +24,6 @@ export default function CategoryBar({ nav, previews }: { nav: { primary: NavCate
           {covers.length > 0 && <div className="mega-covers">{covers.map((b) => <Link key={b.slug} href={`/books/${encodeURIComponent(b.slug)}`}><Cover src={b.cover} title={b.title} sizes="72px" /></Link>)}</div>}
         </div></div>;
     })}
-    <Link href="/search?offer=1" className="deal-link">Offers &amp; deals</Link>
+    <Link href="/search?offer=1" className="deal-link"><Tag size={14} strokeWidth={2.2} aria-hidden="true" /><span>Offers &amp; Deals</span></Link>
   </div></nav>;
 }

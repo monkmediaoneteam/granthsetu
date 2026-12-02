@@ -10,7 +10,7 @@
   --forest: #0b2416; --forest-2: #123a24; --forest-line: #1e4d33; --cream: #f4f1e6;
   --font-sans: "Nunito Variable", "Nunito", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-sans); --font-display: var(--font-sans);
-  --radius-1: 6px; --radius-2: 12px; --radius-3: 20px; --container: 2000px; --gutter: clamp(16px, 2.4vw, 44px);
+  --radius-1: 6px; --radius-2: 12px; --radius-3: 20px; --container: 100%; --gutter: clamp(12px, 1.4vw, 24px);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --shadow-e1: 0 1px 2px rgb(19 24 20 / .05);
   --shadow-e2: 0 2px 6px rgb(19 24 20 / .06), 0 10px 22px -12px rgb(19 24 20 / .14);
