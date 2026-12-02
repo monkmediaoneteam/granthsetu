@@ -242,7 +242,7 @@ const DEFAULT_ORDER: [id: string, type: string, settings?: Settings][] = [
   ["top", "top"], ["quick-links", "quick-links"], ["categories", "categories"],
   ["slot-after-categories", "banner-slot", { position: "home-after-categories" }],
   ["rails", "rails"], ["slot-after-books", "banner-slot", { position: "home-after-books" }],
-  ["look-inside", "look-inside"], ["languages", "languages"], ["authors", "authors"],
+  ["look-inside", "look-inside"], ["authors", "authors"], ["languages", "languages"],
   ["slot-before-faq", "banner-slot", { position: "home-before-faq" }], ["faq", "faq"],
 ];
 export function defaultLayout(): Layout {
