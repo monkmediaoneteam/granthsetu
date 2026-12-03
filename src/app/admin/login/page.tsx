@@ -20,8 +20,12 @@ export default async function AdminLogin({
   }
 
   return (
-    <div className="wrap grid min-h-[70vh] max-w-[420px] place-content-center py-20">
-      <p className="eyebrow mb-4">{STORE.name}</p>
+    // Same frame as the TallySync sign-in: a centred card on its own full-height page.
+    <main className="grid min-h-[100svh] place-items-center bg-[var(--bg-2)] px-4 py-10 sm:py-16">
+      <div className="w-full max-w-[420px] rounded-[var(--radius-3)] border border-[var(--line)] bg-[var(--bg)] p-6 shadow-[var(--shadow-e3)] sm:p-10">
+      <div className="mb-6">
+        <img src="/assets/granthsetu-logo.webp" alt={STORE.name} width={160} height={68} style={{ height: 46, width: "auto" }} />
+      </div>
       <h1 className="title title-lg mb-2">Admin sign in</h1>
       <hr className="gold-rule mb-8" />
 
@@ -68,6 +72,7 @@ export default async function AdminLogin({
           </p>
         </form>
       )}
-    </div>
+      </div>
+    </main>
   );
 }
