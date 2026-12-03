@@ -19,7 +19,7 @@ export async function readAsk(req: Request): Promise<Ask> {
 
 async function cartFor(orderId: string) {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(orderId)) return null;
-  const rows = await sql`select items, email from orders where id = ${orderId} and status = 'created'` as { items: { slug: string }[]; email: string | null }[];
+  const rows = await sql`select items, email from orders where (id = ${orderId} or razorpay_order_id = ${orderId}) and status = 'created'` as { items: { slug: string }[]; email: string | null }[];
   const order = rows[0];
   if (!order || !Array.isArray(order.items) || !order.items.length) return null;
   const books = (await Promise.all(order.items.map((i) => getBook(i.slug)))).filter((b): b is Book => !!b);
@@ -41,7 +41,7 @@ export async function promotionsFor(ask: Ask) {
     .map((o) => ({ code: o.code!, summary: o.name, description: describe(o) }));
 }
 
-type Applied = { promotion: { reference_id: string; code: string; type: "coupon"; value: number; value_type: "fixed_amount"; description: string } } | { failure_code: "INVALID_PROMOTION" | "REQUIREMENT_NOT_MET"; failure_reason: string };
+type Applied = { promotion: { reference_id: string; code: string; type: "offer"; value: number; value_type: "fixed_amount"; description: string } } | { failure_code: "INVALID_PROMOTION" | "REQUIREMENT_NOT_MET"; failure_reason: string };
 
 /** The code's own saving, in paise, on top of whatever automatic offers already apply. */
 export async function applyFor(ask: Ask): Promise<Applied> {
@@ -57,5 +57,5 @@ export async function applyFor(ask: Ask): Promise<Applied> {
   const value = Math.max(0, withCode.discount - without.discount);
   if (value <= 0) return { failure_code: "REQUIREMENT_NOT_MET", failure_reason: "This code does not apply to these products." };
   const offer = cart.offers.find((o) => o.code === code);
-  return { promotion: { reference_id: offer?.id ?? code, code, type: "coupon", value, value_type: "fixed_amount", description: offer?.name ?? code } };
+  return { promotion: { reference_id: offer?.id ?? code, code, type: "offer", value, value_type: "fixed_amount", description: offer?.name ?? code } };
 }
