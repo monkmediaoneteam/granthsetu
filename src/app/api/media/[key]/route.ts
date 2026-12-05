@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
   if (!result || result.statusCode !== 200) return new Response("Not found", { status: 404 });
   return new Response(result.stream, { headers: {
     "Content-Type": result.blob.contentType || "image/jpeg",
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
   } });
 }
