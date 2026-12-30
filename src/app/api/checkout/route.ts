@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
+import { isExternalFileUrl } from "@/lib/file-hosts";
 import { sql, getBook, type Book, type Order } from "@/lib/db";
 import { computeTotals } from "@/lib/money";
 import { checkoutConfiguration, createMagicOrder, PaymentLinkCreationRejected } from "@/lib/razorpay";
@@ -135,9 +136,8 @@ export async function POST(req: Request) {
       } else {
         const url = new URL(book.file_url);
         const privateBlob = /^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/.test(url.hostname);
-        const allowed = (process.env.BOOK_STORAGE_ALLOWED_HOSTS || "").split(",").map(s => s.trim().toLowerCase());
         if (url.protocol !== "https:" || url.username || url.password || url.port ||
-            (privateBlob ? !env("BLOB_READ_WRITE_TOKEN") : !allowed.includes(url.hostname.toLowerCase())))
+            (privateBlob ? !env("BLOB_READ_WRITE_TOKEN") : !isExternalFileUrl(url.href)))
           return reply("Purchased file storage is not configured.", 503);
       }
     }

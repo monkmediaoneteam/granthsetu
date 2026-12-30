@@ -11,16 +11,17 @@ export default async function AdminLogin({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  const message = error === "locked" ? "Too many wrong attempts. Wait an hour, then try again." : error ? "That email or password is not correct." : "";
   const configured = adminSignInConfigured();
 
   async function attempt(formData: FormData) {
     "use server";
-    const ok = await signIn(String(formData.get("email") || ""), String(formData.get("password") || ""));
-    redirect(ok ? "/admin" : "/admin/login?error=1");
+    const result = await signIn(String(formData.get("email") || ""), String(formData.get("password") || ""));
+    redirect(result === "ok" ? "/admin" : `/admin/login?error=${result}`);
   }
 
   return (
-    // Same frame as the TallySync sign-in: a centred card on its own full-height page.
+    // Own full-screen frame: the shared .wrap is full-width and left-aligned, which pinned this form to the top-left corner.
     <main className="grid min-h-[100svh] place-items-center bg-[var(--bg-2)] px-4 py-10 sm:py-16">
       <div className="w-full max-w-[420px] rounded-[var(--radius-3)] border border-[var(--line)] bg-[var(--bg)] p-6 shadow-[var(--shadow-e3)] sm:p-10">
       <div className="mb-6">
@@ -61,7 +62,7 @@ export default async function AdminLogin({
           />
           {error && (
             <p id="login-error" role="alert" className="mt-3 text-sm text-danger">
-              That email or password is not correct.
+              {message}
             </p>
           )}
           <button className="btn btn-primary mt-6 w-full justify-center" type="submit">

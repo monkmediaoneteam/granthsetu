@@ -165,7 +165,7 @@
   .price-now { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
   .price-page .price-now { font-size: 40px; font-weight: 900; }
   .price-regular { color: var(--ink-mute); font-size: 15px; text-decoration: line-through; }
-  .soon-chip { display: inline-flex; padding: 4px 11px; border: 1px solid var(--line-2); border-radius: 999px; font: 800 12px/1.4 var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-mute); }
+  .soon-chip { display: inline-flex; padding: 4px 11px; border: 1px solid var(--line-2); border-radius: 999px; font: 700 13px/1.4 var(--font-sans); color: var(--ink-mute); }
   .heart-btn { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 999px; background: #fff; color: var(--ink-soft); box-shadow: var(--shadow-e1); transition: color .2s, transform .2s var(--ease-out); }
   .heart-btn:hover { transform: scale(1.08); }
   .heart-btn[aria-pressed="true"] { color: var(--brand); }

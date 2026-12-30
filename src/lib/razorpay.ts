@@ -21,10 +21,13 @@ export function checkoutConfiguration() {
 // For the admin dashboard: every reason checkout is off, by variable name only (never values).
 export function checkoutProblems(): string[] {
   const problems: string[] = [];
-  if (!flag("COMMERCE_ENABLED")) problems.push("COMMERCE_ENABLED must be exactly true");
-  if (!flag("COMMERCE_POLICIES_APPROVED")) problems.push("COMMERCE_POLICIES_APPROVED must be exactly true");
+  // "Not set" means this deployment does not receive the variable at all (wrong environment, project or name);
+  // anything else means it arrives but with an unusable value.
+  const unset = (name: string) => !process.env[name]?.trim();
+  for (const name of ["COMMERCE_ENABLED", "COMMERCE_POLICIES_APPROVED"])
+    if (!flag(name)) problems.push(unset(name) ? `${name} is not set in this deployment (it should be true)` : `${name} is set, but not to true`);
   for (const name of ["DATABASE_URL", "DOWNLOAD_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RESEND_API_KEY", "MAIL_FROM", "NEXT_PUBLIC_SITE_URL", "CRON_SECRET", "LEGAL_ENTITY_NAME", "LEGAL_ENTITY_ADDRESS", "SUPPORT_EMAIL", "AUTH_SECRET"])
-    if (!env(name)) problems.push(`${name} is missing or still a placeholder`);
+    if (!env(name)) problems.push(unset(name) ? `${name} is not set in this deployment` : `${name} is set, but looks like a placeholder value`);
   for (const name of ["AUTH_SECRET", "DOWNLOAD_SECRET"]) if (env(name) && env(name)!.length < 32) problems.push(`${name} must be at least 32 characters`);
   if (env("SUPPORT_EMAIL") && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(env("SUPPORT_EMAIL")!)) problems.push("SUPPORT_EMAIL is not a valid email");
   for (const name of ["LEGAL_ENTITY_NAME", "LEGAL_ENTITY_ADDRESS", "SUPPORT_EMAIL"])
@@ -35,7 +38,18 @@ export function checkoutProblems(): string[] {
   }
   return problems;
 }
+// Not a checkout blocker, but without it paid orders are only confirmed when someone asks Razorpay.
+export function paymentWarnings(): string[] {
+  return env("RAZORPAY_WEBHOOK_SECRET") ? [] : ["Optional: no Razorpay webhook is set up. Payments still work with the API key: they are confirmed when the customer returns to their order page, when you open this dashboard or Orders, and by a nightly check. A webhook (Razorpay Settings, Webhooks, /api/webhook, events order.paid, payment.captured, payment_link.paid, refund.processed; secret as RAZORPAY_WEBHOOK_SECRET) makes confirmation instant."]
+}
+// Which deployment ran the check, so admins can tell whether Production received their settings. No secrets.
+export function deploymentInfo() {
+  const v = (name: string) => process.env[name]?.trim() || null;
+  return { environment: v("VERCEL_ENV"), branch: v("VERCEL_GIT_COMMIT_REF"), commit: v("VERCEL_GIT_COMMIT_SHA")?.slice(0, 7) ?? null };
+}
 export class PaymentLinkCreationRejected extends Error {}
+/** Razorpay answered and said no, so no money moved. The message is Razorpay's own reason. */
+export class RefundRejected extends Error {}
 
 async function request(endpoint: string, body?: unknown) {
   const key = requireEnv("RAZORPAY_KEY_ID", "Required for payments.");
@@ -51,6 +65,10 @@ async function request(endpoint: string, body?: unknown) {
       const data = await res.json().catch(() => null);
       if (data?.error?.code === "BAD_REQUEST_ERROR")
         throw new PaymentLinkCreationRejected("Payment link creation was rejected");
+    }
+    if (body && endpoint.endsWith("/refund") && res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 409) {
+      const reason = (await res.json().catch(() => null))?.error?.description;
+      throw new RefundRejected(typeof reason === "string" && reason ? reason.slice(0, 200) : `Razorpay refused the refund (${res.status}).`);
     }
     throw new Error(`Razorpay request failed (${res.status})`);
   }
@@ -92,7 +110,7 @@ export async function createMagicOrder(opts: {
     const image = item.image ? new URL(item.image, opts.site).href : undefined;
     return { sku: item.slug.slice(0, 40), variant_id: item.slug.slice(0, 40), price: share, offer_price: share, tax_amount: 0, quantity: 1,
       name: item.title.slice(0, 120), description: item.title.slice(0, 250), ...(image?.startsWith("https://") ? { image_url: image } : {}),
-      product_url: `${opts.site}/products/${encodeURIComponent(item.slug)}`, weight: 0, dimensions: { length: "0", width: "0", height: "0" } };
+      product_url: `${opts.site}/books/${encodeURIComponent(item.slug)}`, weight: 0, dimensions: { length: "0", width: "0", height: "0" } };
   });
   if (lines.some(line => line.offer_price < 0) || left !== 0) throw new Error("Invalid line item split");
   const order = await request("orders", {
@@ -127,7 +145,7 @@ export const promotionTotal = (order: RazorpayOrder) =>
   (order.promotions || []).reduce((sum, p) => sum + (Number.isSafeInteger(p.value) && p.value! > 0 ? p.value! : 0), 0);
 export type PaymentLink = {
   id: string; short_url: string; reference_id: string; status: string;
-  amount: number; amount_paid: number; currency: string;
+  amount: number; amount_paid: number; currency: string; order_id?: string | null;
   payments?: { payment_id?: string; id?: string; status?: string }[];
 };
 export type Payment = {
@@ -177,6 +195,13 @@ export async function fetchPayment(id: string): Promise<Payment> {
   const payment = await request(`payments/${providerId(id, "pay")}`) as Payment;
   if (payment.id !== id) throw new Error("Payment identifier mismatch");
   return payment;
+}
+/** Refunds a payment in full. Always the full amount, so a repeated request is refused by Razorpay instead of paying twice. */
+export async function refundPayment(payment: Payment, orderId: string): Promise<{ id: string; status: string }> {
+  const refund = await request(`payments/${providerId(payment.id, "pay")}/refund`, { amount: payment.amount, speed: "normal", notes: { order_id: orderId } });
+  if (refund?.payment_id !== payment.id || refund.amount !== payment.amount) throw new Error("Unexpected refund response");
+  if (refund.status === "failed") throw new RefundRejected("Razorpay could not complete this refund.");
+  return refund;
 }
 export async function fetchOrderPayments(id: string): Promise<Payment[]> {
   const data = await request(`orders/${providerId(id, "order")}/payments`);

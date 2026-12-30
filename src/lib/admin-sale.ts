@@ -1,3 +1,4 @@
+import { isExternalFileUrl } from "@/lib/file-hosts";
 import { FILE_TYPES, type FileType } from "@/lib/file-types";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
@@ -13,7 +14,7 @@ export class SaleError extends Error {
 const MIN_BYTES = 1024;
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-// Small text add-ons are a few KB, so show KB below 1 MB rather than "0.0 MB".
+// Small text books are a few KB, so show KB below 1 MB rather than "0.0 MB".
 const fileSize = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 // Files uploaded from admin live in private Vercel Blob storage; the checkout and download routes accept the same hosts.
@@ -22,10 +23,10 @@ export const isPrivateBlobUrl = (value: string) => {
   catch { return false; }
 };
 
-// What the Products screen shows before anyone clicks "Put on sale".
+// What the book page shows before anyone chooses On sale.
 export async function fileCheck(root: string, fileUrl: string | null, recordedSha: string | null = null): Promise<{ ok: boolean; reason: string | null }> {
   if (!fileUrl) return { ok: false, reason: "No file attached yet. Upload the book file before putting it on sale." };
-  if (isPrivateBlobUrl(fileUrl)) return /^[a-f0-9]{64}$/.test(recordedSha ?? "") ? { ok: true, reason: null } : { ok: false, reason: "The uploaded file has no checksum. Upload it again." };
+  if (isPrivateBlobUrl(fileUrl) || isExternalFileUrl(fileUrl)) return /^[a-f0-9]{64}$/.test(recordedSha ?? "") ? { ok: true, reason: null } : { ok: false, reason: "The uploaded file has no checksum. Upload it again." };
   if (!fileUrl.startsWith("private:")) return { ok: false, reason: "The file is stored somewhere admin cannot check. Upload the book file here instead." };
   const file = fileUrl.slice(8);
   try {
@@ -47,7 +48,7 @@ export async function putOnSale(sql: Sql, { slug, root }: { slug: string; root: 
   if (!(book.price_inr > 0)) throw new SaleError("Set a regular price before putting the book on sale.");
   let sha: string;
   let file: string;
-  if (isPrivateBlobUrl(book.file_url)) {
+  if (isPrivateBlobUrl(book.file_url) || isExternalFileUrl(book.file_url)) {
     if (!/^[a-f0-9]{64}$/.test(book.file_sha256 ?? "")) throw new SaleError("The uploaded file has no checksum. Upload it again.", 409);
     sha = book.file_sha256!;
     file = new URL(book.file_url).pathname.slice(1);
@@ -68,6 +69,19 @@ export async function putOnSale(sql: Sql, { slug, root }: { slug: string; root: 
   select slug from changed`;
   if (changed.length !== 1) throw new SaleError("The book changed while saving. Reload and try again.", 409);
   return { sha };
+}
+
+/** Sets a book's status. On sale checks the price and file first; Coming soon and Hidden need neither. */
+export async function setProductStatus(sql: Sql, { slug, status, root }: { slug: string; status: "on-sale" | "coming-soon" | "hidden"; root: string }) {
+  if (status === "on-sale") await putOnSale(sql, { slug, root });
+  // Hidden keeps the sale approval as it was; choosing a status later sets it again.
+  const rows = await sql`with changed as (
+    update books set active=${status !== "hidden"}, release_approved=case when ${status === "coming-soon"} then false else release_approved end
+    where slug=${slug} and not coalesce(third_party, false) returning slug
+  ), audit as (insert into events(order_id,type,payload)
+    select null,'admin.book.status',jsonb_build_object('slug',slug,'status',${status}::text) from changed)
+  select slug from changed`;
+  if (!rows.length) throw new SaleError("Book not found, or it is an author submission.", 404);
 }
 
 // A price edit changes what is charged, not the file or rights, so the release stands.
@@ -120,13 +134,13 @@ export const ALREADY_ATTACHED = {
 export const cleanFileName = (value: unknown) =>
   typeof value === "string" ? value.split(/[\\/]/).pop()!.replace(/[\x00-\x1f<>]/g, "").trim().slice(0, 120) : "";
 
-// A new book file replaces the old one only when asked to, and takes the book off sale until it is put on sale again.
+// A new book file replaces the old one only when asked to, and an on-sale book becomes Coming soon until On sale is chosen again.
 export async function recordBookFile(sql: Sql, { slug, url, bytes, pathname, fileType, name = "", replace = false }:
   { slug: string; url: string; bytes: Buffer; pathname: string; fileType: FileType | null; name?: string; replace?: boolean }) {
   const current = await firstParty(sql, slug);
   if (current.file_url && !replace) throw new SaleError(ALREADY_ATTACHED.pdf, 409);
   validateAdminUpload(bytes, "pdf", fileType);
-  if (!isPrivateBlobUrl(url)) throw new SaleError("The upload is not in private storage.", 409);
+  if (!isPrivateBlobUrl(url) && !isExternalFileUrl(url)) throw new SaleError("The file is not in private storage or an allowed file host.", 409);
   const sha = sha256(bytes);
   await sql`with changed as (
     update books set file_url=${url}, file_sha256=${sha}, file_format=${(fileType ?? "pdf").toUpperCase()}, file_size=${fileSize(bytes.length)},

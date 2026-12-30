@@ -38,7 +38,7 @@ function CategoryIcon({ slug, name }: { slug: string; name: string }) {
 export default function SiteFooter({ name, categories }: { name: string; categories: { slug: string; name: string }[] }) {
   const [brand, by] = name.includes(" by ") ? [name.split(" by ")[0], name.split(" by ").slice(1).join(" by ")] : [name, ""];
   const cols: [string, typeof ShoppingCart, [string, string][]][] = [
-    ["Shop", ShoppingCart, [["All E-books", "/search"], ["New Releases", "/search?sort=new"], ["Bestsellers", "/search?sort=bestsellers"], ["Offers", "/search?offer=1"], ["By Category", "/#categories"]]],
+    ["Shop", ShoppingCart, [["All E-books", "/search"], ["New Releases", "/search?list=new"], ["Bestsellers", "/search?list=bestsellers"], ["Offers", "/search?offer=1"], ["By Category", "/#categories"]]],
     ["Account", User, [["My Library", "/library"], ["Orders", "/library"], ["Wishlist", "/wishlist"], ["Sign In / Sign Up", "/login"]]],
     ["Help", Headphones, [["Delivery", "/delivery-policy"], ["Refund & Returns", "/refund-policy"], ["Privacy Policy", "/privacy"], ["Terms & Conditions", "/terms"], ["Contact Us", "/publish"]]],
     ["Authors", PenLine, [["Publish with us", "/publish"], ["Workspace", "/author"]]],

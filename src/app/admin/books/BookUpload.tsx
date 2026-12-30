@@ -10,7 +10,7 @@ const MAX = 5 * 1024 * 1024;
 
 export type Attached = { name: string; detail: string; image?: string | null } | null;
 
-// kind "pdf" is the book file (PDF or EPUB) (the name is kept for the upload API).
+// kind "pdf" is the book file of any supported type (the name is kept for the upload API).
 // Once something is attached, the upload button becomes "Replace", which asks first; the server refuses
 // a new upload for an attached file or cover unless it was sent as a replacement.
 // Uploads go straight from the browser to private storage; the server then re-reads and checks the file.
@@ -21,6 +21,7 @@ export default function BookUpload({ slug, kind, attached, onSale = false }: { s
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState("");
   const isFile = kind === "pdf";
   const noun = isFile ? "file" : "cover";
 
@@ -46,17 +47,42 @@ export default function BookUpload({ slug, kind, attached, onSale = false }: { s
       sending = false; // a late, throttled progress event must not overwrite the messages below
       setStatus("Checking the file...");
       await post({ action: "finalize", slug, kind, fileType, pathname: ticket.pathname, name: file.name, replace });
-      setStatus(isFile ? `${file.name} saved. Put the book on sale when ready.` : "Cover saved.");
+      setStatus(isFile ? `${file.name} saved. Choose On sale when you are ready to sell it.` : "Cover saved.");
       setReplacing(false);
       router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Upload failed."); setStatus(""); }
+    finally { setBusy(false); }
+  }
+  async function attachLink() {
+    setError(""); setStatus("");
+    if (attached && !window.confirm(isFile ? `Replace ${attached.name}?${onSale ? " The book moves to Coming soon until you choose On sale again." : ""}` : "Replace the current cover?")) return;
+    setBusy(true);
+    try {
+      setStatus(isFile ? "Downloading and checking the file..." : "Checking the image...");
+      await post({ action: "link", slug, kind, url: link.trim(), ...(isFile ? { fileType: fileTypeFromName(link.trim().split("?")[0]) } : {}), replace: !!attached });
+      setStatus(isFile ? "File linked. Choose On sale when you are ready to sell it." : "Cover linked."); setLink("");
+      router.refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not link the file."); setStatus(""); }
+    finally { setBusy(false); }
+  }
+  async function removeCover() {
+    if (!window.confirm("Delete this cover? The store will draw a plain cover with the title instead.")) return;
+    setError(""); setStatus(""); setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("action", "remove-cover"); form.append("slug", slug);
+      const response = await fetch("/api/admin/book", { method: "POST", body: form });
+      if (!response.ok) throw new Error("Could not delete the cover. Try again.");
+      setStatus("Cover deleted.");
+      router.refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not delete the cover. Try again."); }
     finally { setBusy(false); }
   }
   function choose() {
     if (busy) return;
     if (attached && !replacing) {
       const warning = isFile
-        ? `Replace ${attached.name}?${onSale ? " The book goes off sale until you put it on sale again." : ""}`
+        ? `Replace ${attached.name}?${onSale ? " The book moves to Coming soon until you choose On sale again." : ""}`
         : "Replace the current cover?";
       if (!window.confirm(warning)) return;
       setReplacing(true);
@@ -64,51 +90,35 @@ export default function BookUpload({ slug, kind, attached, onSale = false }: { s
     picker.current?.click();
   }
 
-  async function removeCover() {
-    if (!window.confirm("Remove this cover image? The store will show the dynamic placeholder cover instead.")) return;
-    setBusy(true);
-    try {
-      const formData = new FormData();
-      formData.append("action", "remove-cover");
-      formData.append("slug", slug);
-      formData.append("cover", "");
-      const res = await fetch("/api/admin/book", { method: "POST", body: formData });
-      if (!res.ok) throw new Error("Could not remove cover.");
-      setStatus("Cover removed. Store will show dynamic placeholder cover.");
-      router.refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to remove cover.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const Icon = attached ? RefreshCw : isFile ? FileUp : ImageUp;
   const hint = isFile ? `${FILE_TYPE_LIST}, up to 5 MB` : "JPEG, PNG or WebP, up to 5 MB";
-  return <div className="grid gap-2">
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
     <p className="text-sm font-medium">{isFile ? "Book file" : "Cover image"}</p>
     {attached
       ? <div className="flex items-center gap-3 rounded-2 border border-line bg-bg-2 p-3">
-          {attached.image ? <img src={attached.image} alt="" className="h-12 w-16 shrink-0 rounded-1 border border-line object-cover" />
+          {attached.image ? <img src={attached.image} alt="" className="h-12 w-16 shrink-0 rounded-1 border border-line object-contain" />
             : <CheckCircle2 size={20} className="shrink-0 text-gold" aria-hidden="true" />}
-          <div className="min-w-0 text-sm">
+          <div className="min-w-0 flex-1 text-sm">
             <p className="truncate font-medium" title={attached.name}>{attached.name}</p>
             <p className="text-ink-soft">{attached.detail}</p>
           </div>
         </div>
-      : <p className="rounded-2 border border-dashed border-line-2 p-3 text-sm text-ink-soft">{isFile ? "No file attached yet. Readers receive this file after paying." : "No cover yet. The store shows a plain cover with the title instead."}</p>}
+      : <p className="rounded-2 border border-dashed border-line-2 p-3 text-sm text-ink-soft">{isFile ? "No file yet. Only needed before the book goes On sale. Customers receive it after paying." : "No cover yet. The store draws a plain cover with the title instead."}</p>}
     <button type="button" onClick={choose} disabled={busy} className="btn btn-ghost w-full">
       <Icon size={16} aria-hidden="true" />{busy ? "Uploading..." : attached ? `Replace ${noun}` : `Upload ${noun}`}
     </button>
-    {!isFile && attached && (
-      <button type="button" onClick={removeCover} disabled={busy} className="btn btn-ghost w-full text-danger hover:border-danger/40">
-        <Trash2 size={16} aria-hidden="true" />Delete cover
-      </button>
-    )}
+    {!isFile && attached && <button type="button" onClick={removeCover} disabled={busy} className="btn btn-ghost w-full text-danger"><Trash2 size={16} aria-hidden="true" />Delete cover</button>}
     <input ref={picker} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" disabled={busy}
       accept={isFile ? FILE_ACCEPT : "image/jpeg,image/png,image/webp"}
       onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) upload(file); else setReplacing(false); }} />
     <span className="text-[12px] text-ink-soft">{hint}</span>
+    <div className="grid gap-1">
+      <label className="text-[12px] text-ink-soft" htmlFor={`link-${kind}-${slug}`}>{isFile ? "Or paste a direct link to the file (uses no Vercel storage)" : "Or paste a link to the image (uses no Vercel storage)"}</label>
+      <div className="flex min-w-0 gap-2">
+        <input id={`link-${kind}-${slug}`} className="field-input min-w-0 flex-1" type="url" placeholder={isFile ? "https://… direct download link" : "https://… image link (.jpg, .png, .webp)"} value={link} onChange={(e) => setLink(e.target.value)} disabled={busy} />
+        <button type="button" className="btn btn-ghost shrink-0" onClick={attachLink} disabled={busy || !link.trim()}>{isFile ? "Link file" : "Link image"}</button>
+      </div>
+    </div>
     {status && <p className="text-[13px] text-brand" role="status">{status}</p>}
     {error && <p className="text-[13px] text-danger" role="alert">{error}</p>}
   </div>;

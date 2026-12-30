@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
-import { ArrowDown, ArrowUp, Layers, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { isAdmin } from "@/lib/admin-auth";
 import { getAdminContent } from "@/lib/content";
 import AdminShell from "@/components/AdminShell";
+import { PhoneList, PhoneRow } from "@/components/admin/PhoneList";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
+import SafeAdminImg from "@/components/SafeAdminImg";
 import { LAYOUTS, mergeSections, ratio, sectionKeyOf, toIndiaInput } from "@/lib/banner-sections";
 import type { AdminBanner } from "./BannerForm";
 import { TONE, bannerState } from "./banner-state";
@@ -30,6 +32,17 @@ export default async function BannersPage({ searchParams }: { searchParams: Prom
   const live = all.filter(({ b }) => bannerState(b, now).live).length;
   const href = (key: string) => `/admin/banners${key || q ? `?${new URLSearchParams({ ...(q ? { q } : {}), ...(key ? { section: key } : {}) })}` : ""}`;
 
+  const view = rows.map(({ b, key }) => {
+    const section = bySection.get(key);
+    const state = bannerState(b, now);
+    const mates = all.filter((x) => x.key === key).sort((x, y) => x.b.sort - y.b.sort || x.b.id.localeCompare(y.b.id)).map((x) => x.b.id);
+    const pos = mates.indexOf(b.id);
+    const liveMates = all.filter((x) => x.key === key && bannerState(x.b, now).live).sort((x, y) => x.b.sort - y.b.sort || x.b.id.localeCompare(y.b.id)).map((x) => x.b.id);
+    const waiting = state.live && section && liveMates.indexOf(b.id) >= section.max;
+    const edit = `/admin/banners/${encodeURIComponent(b.id)}`;
+    return { b, key, section, state, mates, pos, waiting, edit };
+  });
+
   return <AdminShell active="banners" title="Banners" subtitle={`${all.length} banner${all.length === 1 ? "" : "s"} · ${live} live · ${sections.filter((s) => s.enabled).length} sections on`}
     actions={<div className="flex flex-wrap gap-2">
       <a className="btn btn-ghost" href="/admin/banners/sections"><Layers size={16} aria-hidden="true" />Sections and layout</a>
@@ -39,26 +52,28 @@ export default async function BannersPage({ searchParams }: { searchParams: Prom
     {error && <p className="mb-4 rounded-2 border border-danger/30 bg-danger/10 px-4 py-3 text-[15px] text-danger" role="alert"><strong>Not saved.</strong> {error}</p>}
 
     <div className="overflow-hidden rounded-xl border border-line bg-white">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
-        <form method="get" className="flex min-w-0 flex-1 items-center gap-2" role="search">
+      <div className="am-toolbar">
+        <form method="get" className="am-toolbar-search" role="search">
           {filter && <input type="hidden" name="section" value={filter} />}
           <label className="sr-only" htmlFor="banner-search">Search banners</label>
-          <div className="relative min-w-0 max-w-sm flex-1">
-            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
-            <input id="banner-search" name="q" defaultValue={q} placeholder="Search banner name" className="field-input w-full pl-9" />
-          </div>
-          <button className="btn btn-ghost" type="submit">Search</button>
-          {(q || filter) && <a className="text-sm text-ink-soft underline" href="/admin/banners">Reset</a>}
+          <input id="banner-search" type="search" name="q" defaultValue={q} placeholder="Search banner name" className="field-input" />
+          <button className="btn" type="submit">Search</button>
+          {(q || filter) && <a className="btn" href="/admin/banners">Clear</a>}
         </form>
-        <nav aria-label="Filter by section" className="flex flex-wrap gap-1">
-          {[{ key: "", name: "All", n: all.length }, ...sections.map((s) => ({ key: s.key, name: s.name, n: all.filter((x) => x.key === s.key).length }))].map(({ key, name, n }) =>
-            <a key={key || "all"} href={href(key)} aria-current={filter === key ? "page" : undefined}
-              className={`rounded-full border px-3 py-1 text-sm ${filter === key ? "border-brand bg-brand text-white" : "border-line text-ink-soft hover:bg-bg-3 hover:text-ink"}`}>
-              {name} <span className="tabular-nums opacity-70">{n}</span></a>)}
+        <nav aria-label="Filter by section" className="am-chips">
+          {[{ key: "", name: "All", n: all.length }, ...sections.map((s) => ({ key: s.key, name: s.name, n: all.filter((x) => x.key === s.key).length }))].filter((x) => !x.key || x.n > 0 || x.key === filter).map(({ key, name, n }) =>
+            <a key={key || "all"} href={href(key)} aria-current={filter === key ? "page" : undefined}>{name} <span>{n}</span></a>)}
         </nav>
       </div>
 
-      {rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-sm">
+      {rows.length ? <><PhoneList label="Banners">{view.map(({ b, section, state, mates, pos, waiting, edit }) => {
+        const post = (fields: Record<string, string>) => ({ url: "/api/admin/platform/content", fields: { section: "modules", id: b.id, return_to: "/admin/banners", ...fields } });
+        return <PhoneRow key={b.id} href={edit} title={b.title} media={<span className="am-row-banner"><SafeAdminImg src={b.image_url} className="h-full w-full object-cover" fallback={<span className="grid h-full w-full place-items-center text-[11px]">No image</span>} /></span>}
+          meta={<><span className={`am-pill ${state.live ? "good" : ""}`}>{state.label}</span><span>{section ? section.name : "Section deleted"}</span></>}
+          sub={waiting ? `Not showing: this section shows ${section!.max}` : state.live && section && !section.enabled ? "Not showing: its section is off" : undefined}
+          actions={[{ label: "Edit", icon: "edit", href: edit }, ...(mates.length > 1 ? [{ label: "Move up", icon: "up", disabled: pos <= 0, post: post({ action: "move", direction: "up" }) }, { label: "Move down", icon: "down", disabled: pos >= mates.length - 1, post: post({ action: "move", direction: "down" }) }] : []),
+            { label: "Delete", icon: "delete", danger: true, post: post({ action: "delete", updated_at: b.updated_at }), confirm: `Delete the banner "${b.title}"? This cannot be undone.` }]} />;
+      })}</PhoneList><div className="am-desk overflow-x-auto"><table className="w-full text-sm">
         <thead className="bg-bg-2"><tr className="text-left text-ink-soft">
           <th scope="col" className="p-3 font-medium">Banner</th>
           <th scope="col" className="p-3 font-medium">Section</th>
@@ -67,20 +82,13 @@ export default async function BannersPage({ searchParams }: { searchParams: Prom
           <th scope="col" className="p-3 text-right font-medium">Order</th>
           <th scope="col" className="p-3 text-right font-medium">Actions</th>
         </tr></thead>
-        <tbody>{rows.map(({ b, key }) => {
-          const section = bySection.get(key);
-          const state = bannerState(b, now);
-          const mates = all.filter((x) => x.key === key).sort((x, y) => x.b.sort - y.b.sort || x.b.id.localeCompare(y.b.id)).map((x) => x.b.id);
-          const pos = mates.indexOf(b.id);
-          const liveMates = all.filter((x) => x.key === key && bannerState(x.b, now).live).sort((x, y) => x.b.sort - y.b.sort || x.b.id.localeCompare(y.b.id)).map((x) => x.b.id);
-          const waiting = state.live && section && liveMates.indexOf(b.id) >= section.max;
-          const edit = `/admin/banners/${encodeURIComponent(b.id)}`;
+        <tbody>{view.map(({ b, key, section, state, mates, pos, waiting, edit }) => {
           return <tr key={b.id} className="border-t border-line hover:bg-bg-2">
             <td className="p-3"><div className="flex items-center gap-3">
-              <a href={edit} className="block w-36 shrink-0 overflow-hidden rounded-1 border border-line bg-bg-2" style={{ aspectRatio: section ? ratio(section.width, section.height) : "16 / 7" }} aria-label={`Edit ${b.title}`}>
-                {b.image_url ? <img src={b.image_url} alt="" className="h-full w-full" style={{ objectFit: section?.fit ?? "cover" }} /> : <span className="grid h-full w-full place-items-center text-[11px] text-ink-soft">No image</span>}</a>
+              <a href={edit} className="block w-28 shrink-0 sm:w-36 overflow-hidden rounded-1 border border-line bg-bg-2" style={{ aspectRatio: section ? ratio(section.width, section.height) : "16 / 7" }} aria-label={`Edit ${b.title}`}>
+                <SafeAdminImg src={b.image_url} className="h-full w-full" style={{ objectFit: section?.fit === "contain" || section?.fit === "adapt" ? "contain" : "cover" }} fallback={<span className="grid h-full w-full place-items-center text-[11px] text-ink-soft">No image</span>} /></a>
               <div className="min-w-0"><a href={edit} className="font-medium hover:underline">{b.title}</a>
-                <p className="truncate text-xs text-ink-soft">{b.link_url ? `Links to ${b.link_url}` : "Not linked"}{b.mobile_image_url ? " · phone image" : ""}</p></div>
+                <p className="break-all text-xs text-ink-soft">{b.link_url ? `Links to ${b.link_url}` : "Not linked"}{b.mobile_image_url ? " · phone image" : ""}</p></div>
             </div></td>
             <td className="p-3">{section ? <><a className="hover:underline" href={href(key)}>{section.name}</a>
               <p className="text-xs text-ink-soft">{LAYOUTS[section.layout].split(":")[0]}{section.enabled ? "" : " · section off"}</p></>
@@ -108,7 +116,7 @@ export default async function BannersPage({ searchParams }: { searchParams: Prom
             </div></td>
           </tr>;
         })}</tbody>
-      </table></div>
+      </table></div></>
         : <p className="p-8 text-center text-sm text-ink-soft">{all.length ? "No banners match this search." : "No banners yet. Use Add banner to create the first one."}</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-ink-soft">

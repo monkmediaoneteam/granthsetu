@@ -3,6 +3,7 @@ import { ArrowLeft, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { isAdmin } from "@/lib/admin-auth";
 import { getAdminContent } from "@/lib/content";
 import AdminShell from "@/components/AdminShell";
+import { PhoneList, PhoneRow } from "@/components/admin/PhoneList";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import { LAYOUTS, POSITIONS, mergeSections, sectionKeyOf, sizeLabel } from "@/lib/banner-sections";
 
@@ -25,7 +26,15 @@ export default async function SectionsPage({ searchParams }: { searchParams: Pro
     {saved && <p className="mb-4 rounded-2 border border-brand/30 bg-brand/5 px-4 py-3 text-[15px] text-brand" role="status">Saved. The site is updated.</p>}
     {error && <p className="mb-4 rounded-2 border border-danger/30 bg-danger/10 px-4 py-3 text-[15px] text-danger" role="alert"><strong>Not saved.</strong> {error}</p>}
 
-    <div className="overflow-hidden rounded-xl border border-line bg-white"><div className="overflow-x-auto"><table className="w-full min-w-[820px] text-sm">
+    <div className="overflow-hidden rounded-xl border border-line bg-white"><PhoneList label="Banner sections">{sections.map((s) => {
+      const edit = `/admin/banners/sections/${encodeURIComponent(s.key)}`, n = count(s.key), q = encodeURIComponent(s.key);
+      return <PhoneRow key={s.key} href={edit} title={s.name} sub={POSITIONS[s.position].label} dim={!s.enabled}
+        meta={<><span className={`am-pill ${s.enabled ? "good" : ""}`}>{s.enabled ? "On" : "Off"}</span><span>{n} {n === 1 ? "banner" : "banners"} · {sizeLabel(s.width, s.height)}</span></>}
+        actions={[{ label: "Edit", icon: "edit", href: edit }, { label: "Add a banner", icon: "add", href: `/admin/banners/new?section=${q}` }, ...(n ? [{ label: "See its banners", icon: "list", href: `/admin/banners?section=${q}` }] : []),
+          ...(s.id ? [{ label: s.builtIn ? "Reset to default" : "Delete", icon: s.builtIn ? "reset" : "delete", danger: !s.builtIn,
+            post: { url: "/api/admin/platform/content", fields: { section: "modules", id: s.id, updated_at: s.updatedAt ?? "", return_to: "/admin/banners/sections", action: "delete" } },
+            confirm: s.builtIn ? `Reset "${s.name}" to its default settings?` : `Delete the section "${s.name}"?${n ? ` Its ${n} banner${n === 1 ? "" : "s"} stay saved but stop showing until moved to another section.` : ""}` }] : [])]} />;
+    })}</PhoneList><div className="am-desk overflow-x-auto"><table className="w-full text-sm">
       <thead className="bg-bg-2"><tr className="text-left text-ink-soft">
         <th scope="col" className="p-3 font-medium">Section</th><th scope="col" className="p-3 font-medium">Where</th><th scope="col" className="p-3 font-medium">Layout</th>
         <th scope="col" className="p-3 font-medium">Image size</th><th scope="col" className="p-3 text-right font-medium">Shows</th><th scope="col" className="p-3 text-right font-medium">Banners</th>
