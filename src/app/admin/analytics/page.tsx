@@ -10,10 +10,12 @@ import Sparkline from "@/components/admin/Sparkline";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Analytics", robots: { index: false, follow: false } };
 
-const WORDS = { items: "books", itemsTitle: "Books", editBase: "/admin/books" };
+const WORDS = { items: "books", item: "book", itemsTitle: "Books", editBase: "/admin/books" };
 
 type Query = { range?: string; from?: string; to?: string; compare?: string };
 const n = (v: number) => v.toLocaleString("en-IN");
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const TONE: Record<Tone, string> = { good: "text-[#1d6b33]", bad: "text-danger", neutral: "text-ink-mute" };
@@ -32,10 +34,10 @@ function Kpi({ label, value, now, before, spark, goodWhenUp = true, compare }: {
   const tone = change === undefined ? "neutral" : deltaTone(change, goodWhenUp);
   // A trend line only says something with at least two points of activity.
   const showSpark = spark.filter((v) => v > 0).length >= 2;
-  return <div className="min-w-0 rounded-xl border border-line bg-white px-4 py-3 sm:px-5 sm:py-4">
+  return <div className="min-w-0 rounded-xl border border-line bg-white px-4 py-3 sm:px-5 sm:py-4" data-kpi={label}>
     <p className="text-[13px] text-ink-soft">{label}</p>
     <div className="mt-1 flex flex-wrap items-end justify-between gap-x-3">
-      <p className="truncate text-[22px] sm:text-[26px] font-semibold leading-tight tracking-tight tabular-nums">{value}</p>
+      <p className="truncate text-[22px] sm:text-[26px] font-semibold leading-tight tracking-tight tabular-nums" data-value>{value}</p>
       {compare && change !== undefined && <span className={`shrink-0 pb-1 text-xs font-medium ${TONE[tone]}`}>
         {change === null ? (now ? "New" : "—") : change === 0 ? "No change" : `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
         <span className="sr-only"> compared with the previous period</span></span>}
@@ -160,7 +162,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <p className="mb-3 text-xs font-medium text-ink-soft">By category</p>
           <ul className="grid gap-3">{categories.slice(0, 5).map((x) => <ShareRow key={x.slug} label={x.name} value={money(x.revenue)} share={(x.revenue / catTotal) * 100} tone="#2b9bb5" />)}</ul>
         </div>}
-        {unsold !== null && unsold > 0 && <p className="mt-5 text-xs text-ink-soft">{n(unsold)} live {WORDS.items} had no sales in this range.</p>}
       </Card>
 
       <Card title="At a glance">
@@ -170,6 +171,30 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </dl>
         {a.recovery.ok && a.recovery.data.awaiting + a.recovery.data.email + a.recovery.data.payments > 0 &&
           <p className="mt-4 rounded-lg bg-[#fef2f2] px-3 py-2 text-xs text-danger">Needs attention: {a.recovery.data.awaiting} paid not delivered, {a.recovery.data.email} emails waiting. <Link className="underline" href="/admin/platform/delivery">Open</Link></p>}
+      </Card>
+    </div>
+
+    <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+      <Card title="Paid orders by day of week">
+        {a.timing.ok && a.timing.data.weekday.some((w) => w.orders) ? <Chart kind="bar" heat legend={false} ariaLabel="Paid orders by day of week" height={220} labels={weekdays}
+          series={[{ label: "Orders", data: a.timing.data.weekday.map((w) => w.orders) }]} /> : <Empty>No paid orders in this range.</Empty>}
+      </Card>
+      <Card title="Paid orders by hour of day">
+        {a.timing.ok && a.timing.data.hour.some((w) => w.orders) ? <Chart kind="bar" heat legend={false} ariaLabel="Paid orders by hour of day" height={220} labels={a.timing.data.hour.map((_, h) => hourLabel(h))}
+          series={[{ label: "Orders", data: a.timing.data.hour.map((w) => w.orders) }]} /> : <Empty>No paid orders in this range.</Empty>}
+      </Card>
+      <Card title="New and returning customers" action={<span className="text-xs text-ink-mute">Per week</span>}>
+        {cust?.weeks.some((w) => w.fresh || w.returning) ? <Chart kind="bar" stacked ariaLabel="New and returning customers per week" height={240} labels={cust.weeks.map((w) => `Week of ${dayLabel(w.week)}`)}
+          series={[{ label: "New", data: cust.weeks.map((w) => w.fresh), stack: "c" }, { label: "Returning", data: cust.weeks.map((w) => w.returning), stack: "c", colour: "#d98a1c" }]} /> : <Empty>No paying customers in this range.</Empty>}
+      </Card>
+      <Card title="Offers used" action={<Link href="/admin/offers" className="text-xs font-medium" style={{ color: "var(--brand)" }}>All offers</Link>}>
+        {a.offers.ok && a.offers.data.rows.length ? <ul className="grid gap-3 text-sm">{a.offers.data.rows.map((r) => <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line pb-3 last:border-0 last:pb-0">
+          <span className="min-w-0 break-words font-medium">{r.name}</span>
+          <span className="tabular-nums text-ink-soft">{n(r.uses)} {r.uses === 1 ? "use" : "uses"} · {money(r.given)} given · {money(r.revenue)} sales</span></li>)}</ul> : <Empty>No offers used in this range.</Empty>}
+      </Card>
+      <Card title={`${WORDS.itemsTitle} with no sales`} className="lg:col-span-2" action={unsold ? <span className="text-xs text-ink-mute">{n(unsold)} in total</span> : undefined}>
+        {a.lowSellers.ok && a.lowSellers.data.rows.length ? <ul className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">{a.lowSellers.data.rows.map((r) => <li key={r.slug} className="min-w-0"><Link className="block truncate hover:underline" href={`${WORDS.editBase}/${encodeURIComponent(r.slug)}`}>{r.title}</Link></li>)}</ul>
+          : <Empty>Every live {WORDS.item} sold at least once.</Empty>}
       </Card>
     </div>
   </AdminShell>;

@@ -41,7 +41,7 @@ async function render(query = {}) {
   return html;
 }
 // The text of one number card.
-const kpi = (html, label) => html.split('data-testid="kpis"')[1].match(new RegExp(`>${label}</p>.*?tabular-nums">([^<]*)<`))?.[1];
+const kpi = (html, label) => html.split('data-testid="kpis"')[1].match(new RegExp(`>${label}</p>.*?tabular-nums"[^>]*>([^<]*)<`))?.[1];
 try {
   const empty = await render();
   assert.match(empty, /No paid orders in this range/); assert.match(empty, /No checkouts started in this range/); assert.match(empty, /No sales in this range/);
@@ -59,6 +59,7 @@ try {
   assert.match(populated, /Comparing with/);
   const chart = charts.find(c => c.ariaLabel === 'Revenue over time');
   assert.deepEqual([chart.kind, chart.series.map(x => x.label), chart.series[0].data], ['bar', ['Revenue'], [12345]]);
+  for (const label of ['Paid orders by day of week', 'Paid orders by hour of day', 'New and returning customers per week']) assert.ok(charts.some(c => c.ariaLabel === label), label);
   assert.match(await render({ from: today, to: today, compare: '0' }), /Compare with previous period/);
   await render({ from: '2026-99-99', to: today });
   // An older database without some tables still shows the rest.

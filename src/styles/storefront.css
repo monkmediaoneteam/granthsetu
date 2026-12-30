@@ -715,3 +715,30 @@
   .look-band, .journey-band, .authors-band, .lang-band, .faq-band, .publish-band { border-radius: 0; border-inline: 0; }
 }
 
+
+/* Homepage section settings (Admin > Homepage sections). Each section sits in a .hs wrapper that carries only the
+   settings an admin changed, so an untouched section is drawn exactly as before. Unlayered on purpose: these must win. */
+.hs-text { color: var(--hs-text); --ink: var(--hs-text); --ink-soft: color-mix(in srgb, var(--hs-text) 80%, transparent); --ink-mute: color-mix(in srgb, var(--hs-text) 84%, transparent); }
+.hs-text :is(h2, h3) { color: inherit; }
+.hs-hl { --brand: var(--hs-hl); --brand-deep: var(--hs-hl); --link: var(--hs-hl); }
+.hs-btn-bg .btn-primary, .hs-btn-bg .btn-primary:hover:not(:disabled) { background: var(--hs-btn-bg); border-color: var(--hs-btn-bg); }
+.hs-btn-fg .btn-primary, .hs-btn-fg .btn-primary:hover:not(:disabled) { color: var(--hs-btn-fg); }
+.hs-pad { padding-block: var(--hs-pt) var(--hs-pb); }
+.hs-pad .section, .hs-pad .wrap { padding-block: 0; }
+.hs-divider { border-bottom: 1px solid var(--line-2); }
+.hs-full .wrap { max-width: none; }
+.hs-round { width: calc(100% - 2 * var(--gutter)); margin-inline: auto; overflow: hidden; border-radius: var(--radius-3); }
+.hs-round.hs-divider { border-bottom: 0; }
+.hs-hs .section-head h2 { font-size: calc(clamp(28px, 3.2vw, 44px) * var(--hs-hscale)); }
+.hs-ha-center .section-head { justify-content: center; text-align: center; }
+.hs-ha-right .section-head { justify-content: flex-end; text-align: right; }
+@media (min-width: 761px) {
+  [data-card] .carousel-track { grid-auto-columns: var(--card); }
+  .shop-strip[style*="--cols"] { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+}
+.it-art:not(.it-round) { border-radius: 0; }
+@media (max-width: 760px) { .banner-section.layout-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .io[data-m-adapt] .io-media { height: auto; min-height: 0; }
+  .io[data-m-adapt] .io-media img { height: auto; }
+}
