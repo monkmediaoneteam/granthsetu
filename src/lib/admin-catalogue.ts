@@ -55,7 +55,7 @@ export function releaseChecklist(book: Pick<Book, "active" | "price_inr" | "file
   ];
 }
 
-// One status per product for the admin list and its filter.
+// One status per book for the admin list and its filter.
 import { PRODUCT_STATUSES, type ProductStatus } from "@/lib/product-status";
 export { PRODUCT_STATUSES };
 export type { ProductStatus };
@@ -63,5 +63,5 @@ export type { ProductStatus };
 export function productStatus(book: Parameters<typeof releaseChecklist>[0]): ProductStatus {
   if (book.third_party) return "submission";
   if (!book.active) return "hidden";
-  return releaseChecklist(book).every((item) => item.ok) ? "on-sale" : "not-on-sale";
+  return releaseChecklist(book).every((item) => item.ok) ? "on-sale" : "coming-soon";
 }

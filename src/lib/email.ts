@@ -1,4 +1,5 @@
 import { orderSavings, rupees } from "./money";
+import { gstTaxRows } from "./gst";
 import type { Order } from "./db";
 import { env } from "./env";
 import { STORE } from "./store";
@@ -101,7 +102,7 @@ export function confirmationPayload(order: Order, siteUrl: string): EmailPayload
       (i) => `<tr>
         <td style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-size:15px;color:${BRAND.ink};">
           ${escapeHtml(i.title)}<br>
-          <span style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${BRAND.mute};">Digital edition &middot; PDF</span>
+          <span style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${BRAND.mute};">Digital edition &middot; ${escapeHtml(i.file_format || "PDF")}</span>${i.bundle ? `<br><span style="font-size:13px;color:${BRAND.soft};">From ${escapeHtml(i.bundle.title)}</span>` : ""}
         </td>
         <td align="right" style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-family:'Courier New',monospace;font-size:15px;color:${BRAND.ink};white-space:nowrap;">${typeof i.list_price === "number" && i.list_price > i.price ? `<s style="color:${BRAND.mute};">${rupees(i.list_price)}</s> ` : ""}${rupees(i.price)}</td>
       </tr>`
@@ -109,8 +110,9 @@ export function confirmationPayload(order: Order, siteUrl: string): EmailPayload
     .join("");
 
   const taxRow = order.tax
-    ? `<tr><td style="padding:8px 0;font-size:14px;color:${BRAND.soft};">Tax</td>
-       <td align="right" style="padding:8px 0;font-family:'Courier New',monospace;font-size:14px;color:${BRAND.soft};">${rupees(order.tax)}</td></tr>`
+    ? [...gstTaxRows(order).map((r) => [r.label, rupees(r.amount)]), ...(order.gstin ? [["Seller GSTIN", escapeHtml(order.gstin)]] : [])]
+      .map(([label, value]) => `<tr><td style="padding:8px 0;font-size:14px;color:${BRAND.soft};">${label}</td>
+       <td align="right" style="padding:8px 0;font-family:'Courier New',monospace;font-size:14px;color:${BRAND.soft};">${value}</td></tr>`).join("")
     : "";
 
   return {

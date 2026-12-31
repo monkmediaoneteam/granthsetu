@@ -98,7 +98,7 @@ export const SECTION_TYPES: SectionType[] = [
     blocks: { label: "Links", itemLabel: "Link", max: 12, titleField: "label", fields: [
       f("Content", "label", "text", "Label", "", { maxLength: 40 }), f("Content", "href", "url", "Link", "/search", { maxLength: 300 }),
       f("Content", "icon", "select", "Icon", "library", { options: ICONS })],
-    defaults: [{ label: "Bestsellers", href: "/search?sort=popular", icon: "flame" }, { label: "New arrivals", href: "/search?sort=new", icon: "sparkles" },
+    defaults: [{ label: "Bestsellers", href: "/search?list=bestsellers", icon: "flame" }, { label: "New arrivals", href: "/search?list=new", icon: "sparkles" },
       { label: "Offers", href: "/search?offer=1", icon: "badge-percent" }, { label: "Under ₹199", href: "/search?price=0-199", icon: "rupee" },
       { label: "PDF editions", href: "/search?format=PDF", icon: "file-text" }, { label: "All books", href: "/search", icon: "library" }] },
     summary: (_s, blocks) => `${blocks.length} shortcut${blocks.length === 1 ? "" : "s"}: ${blocks.slice(0, 3).map((b) => b.settings.label).join(", ")}${blocks.length > 3 ? "…" : ""}`,
@@ -114,17 +114,17 @@ export const SECTION_TYPES: SectionType[] = [
     summary: head("Browse by subject"),
   },
   {
-    id: "rails", label: "Product rows", category: "Store sections", singleton: true, removable: true,
-    description: "Bestsellers, new arrivals, offers and coming soon, as swipeable rows (a small shelf shows one grid instead).",
+    id: "rails", label: "Book rows", category: "Store sections", singleton: true, removable: true,
+    description: "Trending, bestsellers, new arrivals, offers and coming soon, as swipeable rows (a small shelf shows one grid instead).",
     fields: common(
       [f("Content", "grid_heading", "text", "Heading for a small shelf's grid", "Shop the collection", { maxLength: 120 }), f("Content", "heading_size", "select", "Heading size", "medium", { options: SIZES }),
         f("Content", "heading_align", "select", "Heading alignment", "left", { options: ALIGNS })],
-      [f("Layout", "show_bestsellers", "checkbox", "Show Bestsellers", true), f("Layout", "show_new", "checkbox", "Show New arrivals", true),
+      [f("Layout", "show_trending", "checkbox", "Show Trending", true), f("Layout", "show_bestsellers", "checkbox", "Show Bestsellers", true), f("Layout", "show_new", "checkbox", "Show New arrivals", true),
         f("Layout", "show_offers", "checkbox", "Show On offer", true), f("Layout", "show_soon", "checkbox", "Show Coming soon", true),
         f("Layout", "limit", "range", "Books per row", 12, { min: 4, max: 12, step: 1 }),
         f("Layout", "card_width", "range", "Card width", 216, { min: 160, max: 320, step: 4, unit: "px", help: "A narrower card shows more of the row." })],
       COLOURS, sectionFields()),
-    summary: (s) => ["bestsellers", "new", "offers", "soon"].filter((k) => s[`show_${k}`]).join(", ") || "No rows switched on",
+    summary: (s) => ["trending", "bestsellers", "new", "offers", "soon"].filter((k) => s[`show_${k}`]).join(", ") || "No rows switched on",
   },
   {
     id: "look-inside", label: "Look inside", category: "Store sections", singleton: true, removable: true,

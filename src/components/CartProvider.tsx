@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { addToBag, type BagBundle } from "@/lib/bag";
 import { computeTotals } from "@/lib/money";
 
 export const CART_KEY = "pustiq-cart";
@@ -19,11 +20,13 @@ export function parseCart(value: string | null): string[] {
   } catch { return []; }
 }
 
-type Cart = { slugs: string[]; ready: boolean; error: string; add: (slug: string, options?: { quiet?: boolean }) => void; remove: (slug: string) => void;
+type Cart = { slugs: string[]; ready: boolean; error: string; /** Store GST rate, or null while GST is off. */ gstRate: number | null; notice: string; inBundle: (slug: string) => string | null;
+  /** False when the bag was left as it was; the bag then opens and says why. */ add: (slug: string, options?: { quiet?: boolean }) => boolean; remove: (slug: string) => void;
   drawerOpen: boolean; openDrawer: () => void; closeDrawer: () => void; lastAdded: string | null };
 const CartContext = createContext<Cart | null>(null);
 
-export default function CartProvider({ children }: { children: React.ReactNode }) {
+export default function CartProvider({ children, bundles = [], gstRate = null }: { children: React.ReactNode; bundles?: BagBundle[]; gstRate?: number | null }) {
+  const [notice, setNotice] = useState("");
   const [slugs, setSlugs] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -44,10 +47,17 @@ export default function CartProvider({ children }: { children: React.ReactNode }
     try { localStorage.setItem(CART_KEY, JSON.stringify(next)); setError(""); }
     catch { setError("Your browser cannot save this cart. Keep this page open to retain your selection."); }
   }
-  return <CartContext.Provider value={{ slugs, ready, error,
-    add: (slug, options) => { update(parseCart(JSON.stringify([...slugs, slug]))); setLastAdded(slug); if (!options?.quiet) setDrawerOpen(true); },
+  return <CartContext.Provider value={{ slugs, ready, error, gstRate, notice,
+    inBundle: (slug) => bundles.find((b) => slugs.includes(b.slug) && b.books.includes(slug))?.title ?? null,
+    add: (slug, options) => {
+      const next = addToBag(slugs, slug, bundles);
+      setNotice(next.notice); setLastAdded(next.added ? slug : null);
+      if (next.added) update(parseCart(JSON.stringify(next.slugs)));
+      if (!options?.quiet || !next.added) setDrawerOpen(true);
+      return next.added;
+    },
     remove: (slug) => update(slugs.filter((item) => item !== slug)),
-    drawerOpen, openDrawer: () => setDrawerOpen(true), closeDrawer: () => setDrawerOpen(false), lastAdded,
+    drawerOpen, openDrawer: () => { setNotice(""); setDrawerOpen(true); }, closeDrawer: () => setDrawerOpen(false), lastAdded,
   }}>{children}</CartContext.Provider>;
 }
 

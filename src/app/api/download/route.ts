@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fetchExternalFile, isExternalFileUrl } from "@/lib/file-hosts";
 import crypto from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
@@ -43,10 +44,9 @@ export async function GET(req: Request) {
       if (bytes.length > MAX_BYTES) return reply("Purchased file exceeds supported size.", 503);
     } else {
       const url = new URL(item.file_url);
-      const allowed = (process.env.BOOK_STORAGE_ALLOWED_HOSTS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
       const privateBlob = /^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/.test(url.hostname);
       if (url.protocol !== "https:" || url.username || url.password || url.port ||
-          (!privateBlob && !allowed.includes(url.hostname.toLowerCase())) ||
+          (!privateBlob && !isExternalFileUrl(url.href)) ||
           (privateBlob && !env("BLOB_READ_WRITE_TOKEN")))
         return reply("File storage is not approved.", 503);
       let stream: ReadableStream<Uint8Array>;
@@ -55,10 +55,9 @@ export async function GET(req: Request) {
         if (!result || result.statusCode !== 200 || result.blob.size > MAX_BYTES) return reply("Could not fetch the file.", 502);
         stream = result.stream;
       } else {
-        const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000) });
-        if (!response.ok || !response.body || Number(response.headers.get("content-length") || 0) > MAX_BYTES)
-          return reply("Could not fetch the file.", 502);
-        stream = response.body;
+        const file = await fetchExternalFile(url.href, MAX_BYTES).catch(() => null);
+        if (!file) return reply("Could not fetch the file.", 502);
+        stream = new Response(file as BlobPart).body!;
       }
       const reader = stream.getReader();
       const chunks: Uint8Array[] = [];

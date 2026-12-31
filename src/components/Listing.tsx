@@ -2,14 +2,15 @@ import Link from "next/link";
 import { SlidersHorizontal, X } from "lucide-react";
 import BookCard from "./BookCard";
 import type { PublicBook } from "./book-data";
-import { facets, filterBooks, listingHref, paginate, type ListingParams } from "@/lib/listing";
+import { facets, filterBooks, listBooks, listingHref, paginate, type ListingParams } from "@/lib/listing";
 
-const SORT_LABELS: [ListingParams["sort"], string][] = [["", "Relevance"], ["popular", "Popularity"], ["new", "Newest"], ["price-asc", "Price: low to high"], ["price-desc", "Price: high to low"], ["title", "Title"]];
+const SORT_LABELS: [ListingParams["sort"], string][] = [["", "Relevance"], ["newest", "Newest first"], ["popularity", "Popularity"], ["price-asc", "Price: low to high"], ["price-desc", "Price: high to low"], ["title", "Title"]];
 
-export default function Listing({ base, title, intro, banner, promo, books, params, categories, children, family, popularity, enabled }: {
+export default function Listing({ base, title, intro, banner, promo, books: everything, params, categories, children, family, popularity, rowChoices, enabled }: {
   base: string; title: string; intro?: string | null; banner?: { colour: string | null; image: string | null } | null; books: PublicBook[]; params: ListingParams;
-  categories: { slug: string; name: string }[]; children?: React.ReactNode; promo?: React.ReactNode; family?: string[]; popularity?: string[]; enabled: boolean;
+  categories: { slug: string; name: string }[]; children?: React.ReactNode; promo?: React.ReactNode; family?: string[]; popularity?: string[]; rowChoices?: unknown; enabled: boolean;
 }) {
+  const books = params.list ? listBooks(everything, params.list, popularity, rowChoices) : everything;
   const results = filterBooks(books, params, { categoryFamily: family, popularity });
   const page = paginate(results, params.page);
   const groups = facets(books, params, categories, { categoryFamily: family });
@@ -29,7 +30,7 @@ export default function Listing({ base, title, intro, banner, promo, books, para
         <label htmlFor="filters-open" className="btn btn-ghost filters-toggle"><SlidersHorizontal size={16} aria-hidden="true" />Filters{chips.length > 0 && <span className="count-badge filters-count">{chips.length}</span>}</label>
         <div className="filters-body">
         <form action={base} className="filter-search" role="search">
-          {(["category", "author", "language", "format", "price", "sort"] as const).filter((k) => params[k]).map((k) => <input key={k} type="hidden" name={k} value={params[k]} />)}
+          {(["category", "author", "language", "format", "price", "sort", "list"] as const).filter((k) => params[k]).map((k) => <input key={k} type="hidden" name={k} value={params[k]} />)}
           {params.offer && <input type="hidden" name="offer" value="1" />}
           <label className="field-label" htmlFor="listing-q">Search within results</label>
           <input id="listing-q" className="field-input" type="search" name="q" defaultValue={params.q} placeholder="Title, author or ISBN" />

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PublicBook } from "./book-data";
 import AddToCart from "./AddToCart";
+import GstNote from "./GstNote";
 import Price from "./Price";
 import QuickView from "./QuickView";
 import WishlistButton from "./WishlistButton";
@@ -20,10 +21,10 @@ export default function BookCard({ book, enabled, morph = true }: { book: Public
       <QuickView book={book} enabled={enabled} />
     </div>
     <div className="card-body">
-      <p className="eyebrow card-meta">{[book.file_format, book.language].filter(Boolean).join(" · ") || "Digital edition"}</p>
+      <p className="eyebrow card-meta">{book.bundle ? `Bundle of ${book.bundle} books` : [book.file_format, book.language].filter(Boolean).join(" · ") || "Digital edition"}</p>
       <h3 className="card-title"><Link href={href(book)}>{book.title}</Link></h3>
       {book.authorship && <p className="card-author">{book.authorship}</p>}
-      <div className="card-foot"><Price book={{ ...book, comingSoon: false }} /><AddToCart slug={book.slug} title={book.title} enabled={enabled} saleable={book.saleable} saveable={book.saveable} /></div>
+      <div className="card-foot"><div><Price book={book} /><GstNote rates={book.gstRates} /></div><AddToCart slug={book.slug} title={book.title} enabled={enabled} saleable={book.saleable} saveable={book.saveable} /></div>
     </div>
   </article>;
 }

@@ -165,7 +165,7 @@
   .price-now { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
   .price-page .price-now { font-size: 40px; font-weight: 900; }
   .price-regular { color: var(--ink-mute); font-size: 15px; text-decoration: line-through; }
-  .soon-chip { display: inline-flex; padding: 4px 11px; border: 1px solid var(--line-2); border-radius: 999px; font: 800 12px/1.4 var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-mute); }
+  .soon-chip { display: inline-flex; padding: 4px 11px; border: 1px solid var(--line-2); border-radius: 999px; font: 700 13px/1.4 var(--font-sans); color: var(--ink-mute); }
   .heart-btn { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 999px; background: #fff; color: var(--ink-soft); box-shadow: var(--shadow-e1); transition: color .2s, transform .2s var(--ease-out); }
   .heart-btn:hover { transform: scale(1.08); }
   .heart-btn[aria-pressed="true"] { color: var(--brand); }
@@ -456,6 +456,8 @@
   .drawer-foot { display: grid; gap: 10px; padding: 20px 24px 24px; border-top: 1px solid var(--line); background: var(--bg-2); }
   .drawer-offer { display: flex; justify-content: space-between; color: var(--gold); font-size: 15px; font-weight: 800; }
   .drawer-subtotal { display: flex; justify-content: space-between; font-size: 17px; font-weight: 900; }
+  .drawer-tax { display: flex; justify-content: space-between; color: var(--ink-soft); font-size: 15px; }
+  .drawer-notice { margin: 10px 24px 0; padding: 10px 14px; border-radius: 12px; background: var(--bg-2); color: var(--ink); }
   .drawer-note { font: 600 13px/1.5 var(--font-sans); color: var(--ink-mute); }
   .drawer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .coupon-box { display: grid; gap: 10px; }
@@ -715,3 +717,30 @@
   .look-band, .journey-band, .authors-band, .lang-band, .faq-band, .publish-band { border-radius: 0; border-inline: 0; }
 }
 
+
+/* Homepage section settings (Admin > Homepage sections). Each section sits in a .hs wrapper that carries only the
+   settings an admin changed, so an untouched section is drawn exactly as before. Unlayered on purpose: these must win. */
+.hs-text { color: var(--hs-text); --ink: var(--hs-text); --ink-soft: color-mix(in srgb, var(--hs-text) 80%, transparent); --ink-mute: color-mix(in srgb, var(--hs-text) 84%, transparent); }
+.hs-text :is(h2, h3) { color: inherit; }
+.hs-hl { --brand: var(--hs-hl); --brand-deep: var(--hs-hl); --link: var(--hs-hl); }
+.hs-btn-bg .btn-primary, .hs-btn-bg .btn-primary:hover:not(:disabled) { background: var(--hs-btn-bg); border-color: var(--hs-btn-bg); }
+.hs-btn-fg .btn-primary, .hs-btn-fg .btn-primary:hover:not(:disabled) { color: var(--hs-btn-fg); }
+.hs-pad { padding-block: var(--hs-pt) var(--hs-pb); }
+.hs-pad .section, .hs-pad .wrap { padding-block: 0; }
+.hs-divider { border-bottom: 1px solid var(--line-2); }
+.hs-full .wrap { max-width: none; }
+.hs-round { width: calc(100% - 2 * var(--gutter)); margin-inline: auto; overflow: hidden; border-radius: var(--radius-3); }
+.hs-round.hs-divider { border-bottom: 0; }
+.hs-hs .section-head h2 { font-size: calc(clamp(28px, 3.2vw, 44px) * var(--hs-hscale)); }
+.hs-ha-center .section-head { justify-content: center; text-align: center; }
+.hs-ha-right .section-head { justify-content: flex-end; text-align: right; }
+@media (min-width: 761px) {
+  [data-card] .carousel-track { grid-auto-columns: var(--card); }
+  .shop-strip[style*="--cols"] { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+}
+.it-art:not(.it-round) { border-radius: 0; }
+@media (max-width: 760px) { .banner-section.layout-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .io[data-m-adapt] .io-media { height: auto; min-height: 0; }
+  .io[data-m-adapt] .io-media img { height: auto; }
+}

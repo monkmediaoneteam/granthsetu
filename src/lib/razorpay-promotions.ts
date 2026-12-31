@@ -19,11 +19,13 @@ export async function readAsk(req: Request): Promise<Ask> {
 
 async function cartFor(orderId: string) {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(orderId)) return null;
-  const rows = await sql`select items, email from orders where (id = ${orderId} or razorpay_order_id = ${orderId}) and status = 'created'` as { items: { slug: string }[]; email: string | null }[];
+  const rows = await sql`select items, email from orders where (id = ${orderId} or razorpay_order_id = ${orderId}) and status = 'created'` as { items: { slug: string; bundle?: { slug: string } }[]; email: string | null }[];
   const order = rows[0];
   if (!order || !Array.isArray(order.items) || !order.items.length) return null;
-  const books = (await Promise.all(order.items.map((i) => getBook(i.slug)))).filter((b): b is Book => !!b);
-  if (books.length !== order.items.length) return null;
+  // A bundle's books are priced together, as the bundle.
+  const slugs = [...new Set(order.items.map((i) => i.bundle?.slug ?? i.slug))];
+  const books = (await Promise.all(slugs.map(getBook))).filter((b): b is Book => !!b);
+  if (books.length !== slugs.length) return null;
   const [offers, lines] = await Promise.all([loadOffers(), cartLines(books)]);
   return { offers, lines, email: order.email };
 }

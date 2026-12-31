@@ -12,7 +12,7 @@ export default function HomeHero({ covers }: { covers: Cover[] }) {
       <h1>Books you keep, <span className="grad">delivered the moment you pay.</span></h1>
       <p>Read on any screen. Download again whenever you need it, from your library.</p>
       <div className="hero-actions"><Link className="btn btn-primary" href="/search">Browse books <span aria-hidden="true">→</span></Link>
-        <Link className="btn btn-ghost" href="/search?sort=popular">See bestsellers</Link></div>
+        <Link className="btn btn-ghost" href="/search?list=bestsellers">See bestsellers</Link></div>
     </div>
     {shown.length > 0 && <div className="home-hero-stage" aria-hidden="true">{shown.map((c, i) =>
       <Link key={c.slug} href={`/books/${encodeURIComponent(c.slug)}`} tabIndex={-1} className={`hero-book b${i}`}><Book3D src={c.cover} title={c.title} sizes="220px" priority={i === 0} tilt={false} /></Link>)}</div>}

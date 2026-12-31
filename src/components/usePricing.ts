@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PricedCart } from "@/lib/offers";
+import type { PricedCart as OfferPricing } from "@/lib/offers";
+import type { GstTotals } from "@/lib/gst";
+
+/** Offers and GST applied. `total` includes the GST. */
+export type PricedCart = OfferPricing & { gst?: GstTotals };
 
 const COUPON_KEY = "pustiq-coupon";
 
@@ -15,7 +19,7 @@ export function useCoupon(): [string, (code: string) => void] {
   }];
 }
 
-/** Server pricing (offers and coupon applied) for the bag; checkout must charge exactly this total. */
+/** Server pricing (offers, coupon and GST applied) for the bag; checkout must charge exactly this total. */
 export function usePricing(slugs: string[], coupon: string) {
   const [state, setState] = useState<{ pricing: PricedCart | null; loading: boolean; failed: boolean }>({ pricing: null, loading: true, failed: false });
   const key = JSON.stringify([slugs, coupon]);

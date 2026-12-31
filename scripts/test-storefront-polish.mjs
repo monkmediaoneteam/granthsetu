@@ -34,7 +34,7 @@ const Stub = ({ children }) => React.createElement('span', null, children);
 const empty = { __esModule: true, default: () => null };
 const cardMocks = {
   'next/link': { __esModule: true, default: ({ children, href }) => React.createElement('a', { href }, children) },
-  './AddToCart': empty, './Cover': empty, './WishlistButton': empty,
+  './AddToCart': empty, './GstNote': empty, './Cover': empty, './WishlistButton': empty,
   './ProductTile': empty, './motion/Book3D': empty,
   './motion/Morph': { __esModule: true, default: Stub, morphName: s => s },
   '@/lib/store': { isStoreOwned: () => false },
@@ -43,13 +43,13 @@ const Card = load('src/components/BookCard.tsx', cardMocks).default;
 const book = { slug: 'future', title: 'Future title', price: 10000, regular: 10000,
   saving: 0, onSale: false, saleable: false, saveable: true, comingSoon: true };
 const renderCard = extra => renderToStaticMarkup(React.createElement(Card, { book: { ...book, ...extra }, enabled: true }));
-assert.doesNotMatch(renderCard({}).replace(/<dialog\b[\s\S]*?<\/dialog>/g, ''), /Coming soon/i, 'future cards have no Coming soon flag or price chip');
+assert.match(renderCard({}).replace(/<dialog\b[\s\S]*?<\/dialog>/g, ''), /Coming soon/, 'cards say Coming soon until the book is on sale');
 assert.match(renderCard({}), /<dialog[\s\S]*Coming soon/, 'quick-view details keep availability information');
 assert.match(renderCard({ offers: ['Launch offer'] }), /Launch offer/, 'offer badge remains');
 assert.match(renderCard({ saleable: true, onSale: true, regular: 20000, saving: 10000 }), /50% off/, 'discount badge remains');
 const Price = load('src/components/Price.tsx').default;
 assert.match(renderToStaticMarkup(React.createElement(Price, { book, size: 'page' })), /Coming soon/, 'detail availability remains');
-assert.match(read('src/lib/home.ts'), /title: "Coming soon"/, 'legitimate rail heading remains');
+assert.match(read('src/lib/product-rows.ts'), /title: "Coming soon"/, 'legitimate rail heading remains');
 
 // Exercise handlers with controlled hooks: selected state, focus, wrap, prevent scrolling.
 let state = 0, focus = -1;

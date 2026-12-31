@@ -12,6 +12,8 @@ export type ContentModule = {
 export type Collection = {
   slug: string; title: string; description: string | null;
   image_url: string | null; book_slugs: string[];
+  /** Sold as one item (see bundles.ts). */
+  bundle?: boolean;
 };
 export type AuthorProfile = { id: string; name: string; bio: string | null; photo_url: string | null };
 export const contentSections = ["modules", "collections", "media", "testimonials", "authors"] as const;
@@ -61,7 +63,7 @@ export function validateContent(section: ContentSection, input: Record<string, u
   const bookSlugs = input.book_slugs ?? [];
   if (!Array.isArray(bookSlugs) || bookSlugs.length > 100 || bookSlugs.some(s => typeof s !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)) || new Set(bookSlugs).size !== bookSlugs.length) throw new ContentError("Invalid book selection.");
   const payload = input.payload ?? {};
-  const allowedKeys = ["subtitle", "quote", "attribution", "collection_slug", "author_id", "book_slugs", "video_url", "theme", "size", "category_slug", "category_slugs", "placement", "key", "position", "layout", "max", "columns", "width", "height", "mobile_width", "mobile_height", "autoplay", "empty", "fit", "enabled"];
+  const allowedKeys = ["subtitle", "quote", "attribution", "collection_slug", "author_id", "book_slugs", "video_url", "theme", "size", "category_slug", "category_slugs", "placement", "key", "position", "layout", "max", "columns", "width", "height", "mobile_width", "mobile_height", "autoplay", "empty", "fit", "focus", "enabled"];
   if (!payload || typeof payload !== "object" || Array.isArray(payload) || JSON.stringify(payload).length > 10000 || Object.keys(payload).some(k => !allowedKeys.includes(k))) throw new ContentError("Invalid module data.");
   const p = payload as Record<string, unknown>;
   // A banner names the section it belongs to; a section is a short key plus its layout settings.
@@ -75,7 +77,7 @@ export function validateContent(section: ContentSection, input: Record<string, u
       if (!Number.isInteger(n) || n < lo || n > hi) throw new ContentError(`${field.replace("_", " ")} must be a whole number from ${lo} to ${hi}.`);
     }
     if (!["placeholder", "hide"].includes(String(p.empty))) throw new ContentError("Choose what shows when the section is empty.");
-    if ("fit" in p && !["cover", "contain"].includes(String(p.fit))) throw new ContentError("Choose how the image fits: fill the frame or show it whole.");
+    if ("fit" in p && !["cover", "contain", "adapt"].includes(String(p.fit))) throw new ContentError("Choose how the image fits: fill the frame, show it whole, or adapt to the image.");
     if (p.key === "new") throw new ContentError("That key is reserved. Choose another.");
     if (!["on", "off"].includes(String(p.enabled))) throw new ContentError("Choose whether the section is on.");
   }
@@ -90,7 +92,9 @@ export function validateContent(section: ContentSection, input: Record<string, u
       if (!Array.isArray(value) || value.length > 8 || value.some(s => typeof s !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s))) throw new ContentError("Choose up to 8 categories.");
     } else if (key === "book_slugs") {
       if (!Array.isArray(value) || value.length > 100 || value.some(s => typeof s !== "string" || !/^[a-z0-9-]{1,120}$/.test(s))) throw new ContentError("Invalid module book selection.");
-    } else textField(value, 4000);
+    } else if (key === "focus") { if (value !== "" && !/^(100|[0-9]{1,2})(\.[0-9]{1,2})?,(100|[0-9]{1,2})(\.[0-9]{1,2})?$/.test(String(value))) throw new ContentError("The focal point must be two percentages, for example 50,40."); }
+    else if (key === "fit") { if (!["", "cover", "contain", ...(type === "banner-section" ? ["adapt"] : [])].includes(String(value))) throw new ContentError("Choose how this image fits: fill the frame, show it whole, or use the section setting."); }
+    else textField(value, 4000);
   }
   return { title, status: status as ContentModule["status"], publish_at: publishAt, ends_at: endsAt, sort, type: String(type), slug,
     body: textField(input.body ?? input.bio ?? input.description, 20000) || null,
@@ -107,6 +111,7 @@ export async function getPublicContent(): Promise<{ modules: ContentModule[]; co
       coalesce((select jsonb_agg(s.slug order by s.ordinality) from jsonb_array_elements_text(c.book_slugs) with ordinality s(slug, ordinality)
         join books b on b.slug = s.slug where b.active and b.release_approved and b.scan_status = 'clean' and b.price_inr > 0 and b.file_url is not null
         and (not b.third_party or (b.rights_approved and b.commercial_approved))), '[]'::jsonb) as book_slugs
+, exists(select 1 from books a where a.slug = c.slug and a.active and a.facts->>'_bundle_of' = c.slug) as bundle
       from content_collections c where c.status = 'published' and (c.publish_at is null or c.publish_at <= now()) order by c.sort, c.slug`,
     sql`select id, name, bio, photo_url from author_profiles where status = 'published' and (publish_at is null or publish_at <= now()) order by name, id`,
   ]).catch((error: unknown) => {
@@ -149,11 +154,18 @@ export async function saveContent(section: ContentSection, id: string, expected:
       throw new ContentError("Choose where the banner shows: that section does not exist.");
   }
   if (c.type === "testimonial" && (!c.payload.attribution || !(c.body || c.payload.quote))) throw new ContentError("A testimonial requires a quote and attribution.");
-  let rows;
+  let rows, rules: BundleInput | null = null;
   if (section === "collections") {
     const books = await sql`select slug from books where slug in (select jsonb_array_elements_text(${JSON.stringify(c.book_slugs)}::jsonb))`;
     if (books.length !== c.book_slugs.length) throw new ContentError("One or more selected books do not exist.");
     if (id && id !== c.slug) throw new ContentError("A saved collection slug cannot be changed.");
+    rules = bundleInput(input);
+    const [taken] = await sql`select facts->>'_bundle_of' as bundle_of from books where slug=${c.slug}`;
+    if (rules && taken && taken.bundle_of !== c.slug) throw new ContentError("A book already uses this web address, so this collection cannot be sold as a bundle. Create it again with a different web address.");
+    if (rules && c.book_slugs.length < 2) throw new ContentError("A bundle needs at least two books.");
+    if (rules && c.book_slugs.length > 50) throw new ContentError("A bundle can hold up to 50 books.");
+    const [nested] = await sql`select 1 from books where slug = any(${c.book_slugs}::text[]) and facts->>'_bundle_of' is not null`;
+    if (nested) throw new ContentError("A collection cannot contain a bundle. Choose the books themselves.");
     rows = await sql`with changed as (
       insert into content_collections(slug,title,description,image_url,book_slugs,sort,status,publish_at)
       values(${c.slug},${c.title},${c.body},${c.image_url},${JSON.stringify(c.book_slugs)}::jsonb,${c.sort},${c.status},${c.publish_at}::timestamptz)
@@ -178,6 +190,26 @@ export async function saveContent(section: ContentSection, id: string, expected:
     select id from changed`;
   }
   if (!rows.length) throw new ContentError("Record changed. Reload before saving again.");
+  if (section === "collections") await syncBundle(c.slug, c.title, rules);
+}
+
+type BundleInput = { percent: number; fixed: number | null };
+// "Sell as a bundle" on the collection form: a discount percent, or an exact price in rupees that replaces it. Null when it is off.
+function bundleInput(input: Record<string, unknown>): BundleInput | null {
+  if (input.sell_bundle !== "on") return null;
+  const percentText = String(input.discount_percent ?? "").trim(), priceText = String(input.fixed_price ?? "").trim().replace(/^₹\s*/, "").replace(/,/g, "");
+  if (percentText && !/^\d{1,2}$/.test(percentText) || Number(percentText) > 90) throw new ContentError("The discount is a whole number from 0 to 90.");
+  if (priceText && (!/^\d{1,7}(\.\d{1,2})?$/.test(priceText) || Number(priceText) < 1)) throw new ContentError("The exact price is an amount in rupees, like 999.");
+  return { percent: Number(percentText), fixed: priceText ? Math.round(Number(priceText) * 100) : null };
+}
+
+// The bundle's own row in books. Only its price rules live here; everything else is read from the collection (see bundles.ts).
+async function syncBundle(slug: string, title: string, rules: BundleInput | null) {
+  if (!rules) { await sql`update books set active=false where slug=${slug} and facts->>'_bundle_of'=${slug}`; return; }
+  const facts = JSON.stringify({ _bundle_of: slug, _bundle_discount: String(rules.percent), ...(rules.fixed ? { _bundle_price: String(rules.fixed) } : {}) });
+  await sql`insert into books(slug,title,price_inr,active,release_approved,scan_status,file_format,facts)
+    values(${slug},${title},100,true,true,'clean',null,${facts}::jsonb)
+    on conflict (slug) do update set active=true, title=excluded.title, facts=excluded.facts where books.facts->>'_bundle_of'=${slug}`;
 }
 export async function deleteContent(section: ContentSection, id: string, expected: string) {
   if (!id || id.length > 120 || !Number.isFinite(Date.parse(expected))) throw new ContentError("Invalid record or edit version.");
@@ -186,6 +218,8 @@ export async function deleteContent(section: ContentSection, id: string, expecte
   else if (section === "authors") rows = await sql`with changed as (delete from author_profiles p where p.id=${id} and p.updated_at=${expected}::timestamptz and not exists(select 1 from publishing_submissions s where s.author_id=p.id) returning id), audit as (insert into publishing_audit(actor_id,action,payload) select 'admin','content.author.deleted',jsonb_build_object('id',id) from changed) select id from changed`;
   else rows = await sql`with changed as (delete from content_modules where id=${id} and updated_at=${expected}::timestamptz returning id), audit as (insert into publishing_audit(actor_id,action,payload) select 'admin','content.module.deleted',jsonb_build_object('id',id) from changed) select id from changed`;
   if (!rows.length) throw new ContentError("Record changed or has submissions. Reload before deleting.");
+  // Its bundle stops selling. The row stays (wishlists point at it); orders keep their own copy of what was bought.
+  if (section === "collections") await sql`update books set active=false where slug=${id} and facts->>'_bundle_of'=${id}`;
 }
 
 // Moves a module one place among modules of its type and renumbers them 0, 10, 20... in one audited statement.

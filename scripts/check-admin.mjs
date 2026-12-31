@@ -8,7 +8,7 @@ assert.match(token || '', /^[a-f0-9]{64}$/, 'Start the preview with ADMIN_TOKEN=
 const expect = baseExpect.configure({ timeout: Number(process.env.EXPECT_TIMEOUT || 5000) });
 const browser = await chromium.launch();
 const page = await browser.newPage();
-page.setDefaultTimeout(60000);
+page.setDefaultTimeout(Number(process.env.ACTION_TIMEOUT || 60000));
 page.setDefaultNavigationTimeout(120000);
 page.on('dialog', (d) => d.accept().catch(() => {})); // every confirm in these checks is an accept
 const errors = [];
@@ -22,7 +22,7 @@ try {
   await expect(page).toHaveURL(`${base}/admin`);
   await page.waitForLoadState('networkidle');
   for (const [link, heading] of [['Orders', 'Orders'], ['Books', 'Books'], ['Categories', 'Categories'], ['Authors', 'Authors'],
-    ['Collections', 'Collections'], ['Banners', 'Banners'], ['Homepage sections', 'Homepage sections'], ['Theme', 'Theme'], ['Advanced content', 'Advanced content'], ['Submissions', 'Submissions'], ['Delivery recovery', 'Delivery recovery'], ['Storage', 'Storage']]) {
+    ['Collections', 'Collections'], ['Banners', 'Banners'], ['Homepage sections', 'Homepage sections'], ['Theme', 'Theme'], ['Advanced content', 'Advanced content'], ['Submissions', 'Submissions'], ['Delivery problems', 'Delivery problems'], ['Storage', 'Storage']]) {
     const menuLink = page.getByRole('navigation').getByRole('link', { name: link, exact: true });
     const destination = new URL(await menuLink.getAttribute('href'), base).href;
     await Promise.all([page.waitForURL(destination, { waitUntil: 'networkidle', timeout: 120000 }), menuLink.click()]);
@@ -40,8 +40,8 @@ try {
   const draft = `admin-check-and-title-${stamp}`;
   await page.getByLabel('Name').first().fill(draftName);
   await expect(page.getByLabel('Web address')).toHaveValue(draft);
-  await page.getByRole('button', { name: 'Create draft' }).click();
-  await expect(page).toHaveURL(new RegExp(`/admin/books/${draft}\\?saved=1`));
+  await page.getByRole('button', { name: 'Add to Coming soon' }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/books/${draft}\\?saved=coming-soon`));
   await expect(page.getByRole('heading', { level: 1, name: draftName })).toBeVisible();
 
   // Every detail saved in admin must show on the storefront product page.
@@ -76,33 +76,33 @@ try {
   await details.getByLabel(/^Details/).clear();
   await details.getByLabel(/^Details/).fill('no colon here');
   await details.getByRole('button', { name: 'Save details' }).click();
-  await expect(page).toHaveURL(new RegExp(`/admin/books/${slug}\\?error=`));
+  await expect(details.getByLabel(/^Details/)).toHaveValue('no colon here');
   await expect(page.getByText('Not saved.')).toBeVisible();
 
-  // Removing from the store hides the page; restoring brings it back.
+  // Hidden takes the page away; Coming soon brings it back.
   await page.goto(editor, { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: 'Remove from store' }).click();
-  await expect(page).toHaveURL(`${editor}?saved=1`);
+  await page.getByRole('button', { name: /^Hidden/ }).click();
+  await expect(page).toHaveURL(`${editor}?saved=hidden`);
   expect((await page.request.get(store)).status()).toBe(404);
-  await page.getByRole('button', { name: 'Restore to store' }).click();
-  await expect(page).toHaveURL(`${editor}?saved=1`);
+  await page.getByRole('button', { name: /^Coming soon/ }).click();
+  await expect(page).toHaveURL(`${editor}?saved=coming-soon`);
   expect((await page.request.get(store)).status()).toBe(200);
 
-  // Bulk: select two rows, remove them from the store, then show them again.
+  // Bulk: select two rows, hide them, then make them Coming soon.
   await page.goto(`${base}/admin/books?q=ledger`);
   const boxes = page.locator('tbody input[type="checkbox"]:not([disabled])');
   await boxes.nth(0).check();
   await boxes.nth(1).check();
   await expect(page.getByText('2 selected')).toBeVisible();
-  await page.getByRole('button', { name: 'Remove from store' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove from store' }).click();
-  await expect(page.getByText(/Removed 2 books from the store/)).toBeVisible();
+  await page.getByRole('button', { name: 'Hidden', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Set to Hidden' }).click();
+  await expect(page.getByText(/2 books are now Hidden/)).toBeVisible();
   expect((await page.request.get(store)).status()).toBe(404);
   await page.waitForLoadState('networkidle');
   await expect(async () => { await page.getByLabel('Select all books on this page').click(); await expect(page.getByText(/\d+ selected/)).toBeVisible({ timeout: 3000 }); }).toPass({ timeout: 40000 });
-  await page.getByRole('button', { name: 'Show in store' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Show in store' }).click();
-  await expect(page.getByText(/Restored \d+ books? to the store/)).toBeVisible();
+  await page.getByRole('button', { name: 'Coming soon', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Set to Coming soon' }).click();
+  await expect(page.getByText(/\d+ books? (is|are) now Coming soon/)).toBeVisible();
   expect((await page.request.get(store)).status()).toBe(200);
   // Banners are managed like products: a table with edit and delete, one page per banner, and sections that set layout and size.
   const saved = () => expect(page.getByText('Saved. The site is updated.')).toBeVisible();
@@ -119,7 +119,7 @@ try {
   await expect(page.getByText(/Add an image for this banner/)).toBeVisible();
   // Hero: a live banner from a preset image, linked. A new banner returns to the table.
   form = await newBanner('hero');
-  await expect(form.getByLabel('Section')).toHaveValue('hero');
+  await expect(form.locator('select[name="placement"]')).toHaveValue('hero');
   await form.getByLabel('Name').fill('Hero check');
   await preset(form, 'Botanical (desktop)');
   await form.getByLabel('Link when clicked (optional)').fill('/search');
@@ -129,7 +129,7 @@ try {
   const bannerRow = (name) => page.locator('tr', { hasText: name });
   await expect(bannerRow('Hero check').getByText('Live', { exact: true })).toBeVisible();
   form = await newBanner('side');
-  await expect(form.getByLabel('Section')).toHaveValue('side');
+  await expect(form.locator('select[name="placement"]')).toHaveValue('side');
   await form.getByLabel('Name').fill('Side check');
   await preset(form, 'Special offer (desktop)');
   await form.getByRole('button', { name: 'Add banner' }).click();
@@ -149,7 +149,6 @@ try {
   await expect(hero.locator('img[alt="Hero check"]')).toHaveCount(1);
   await expect(hero.locator('h1')).toHaveCount(0);
   await expect(hero.locator('a[href="/search"]')).toHaveCount(1);
-  await expect(page.locator('.home-side img[alt="Side check"]')).toHaveAttribute('src', '/assets/banners/side-deal-desktop.svg');
   await expect(page.locator('img[alt="Ended band check"]')).toHaveCount(0);
 
   // Edit a banner from its table row: rename it, change its status, and see both in the table and on the site.
@@ -189,9 +188,10 @@ try {
   await page.getByRole('link', { name: 'Edit Hero' }).last().click();
   await expect(page).toHaveURL(/\/admin\/banners\/sections\/hero$/);
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: 'Strip 4:1' }).click();
+  await page.getByRole('button', { name: '4:1', exact: true }).first().click();
   await expect(page.locator('input[name="width"]')).toHaveValue('1600');
   await expect(page.locator('input[name="height"]')).toHaveValue('400');
+  await page.getByRole('button', { name: 'Custom', exact: true }).first().click();
   await page.locator('input[name="width"]').fill('1200');
   await page.locator('input[name="height"]').fill('600');
   await page.locator('select[name="layout"]').selectOption('single');
@@ -230,7 +230,7 @@ try {
   await expect(page).toHaveURL(/\/admin\/banners\/sections\?saved=1/);
   await expect(page.locator('tr', { hasText: 'Festival row' }).getByText('Custom')).toBeVisible();
   form = await newBanner('festival-row');
-  await expect(form.getByLabel('Section')).toHaveValue('festival-row');
+  await expect(form.locator('select[name="placement"]')).toHaveValue('festival-row');
   await form.getByLabel('Name').fill('Festival check');
   await preset(form, 'Special offer (desktop)');
   await form.getByRole('button', { name: 'Add banner' }).click();
@@ -274,17 +274,19 @@ try {
   // New category: the web address follows the name; adding one with a taken address is refused, not overwritten.
   await page.goto(`${base}/admin/categories`, { waitUntil: 'networkidle' });
   const add = page.locator('form', { has: page.getByRole('button', { name: 'Add category' }) });
+  await page.locator('summary', { hasText: 'New category' }).click();
   await add.getByLabel('Name').fill('Payroll & HR');
   await expect(add.getByLabel('Web address')).toHaveValue('payroll-and-hr');
   await add.getByRole('button', { name: 'Add category' }).click();
   await expect(page.getByText('Saved. The store is updated.')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await page.locator('form', { has: page.getByRole('button', { name: 'Add category' }) }).getByLabel('Name').fill('Payroll & HR');
+  if (!(await add.count())) await page.locator('summary', { hasText: 'New category' }).click();
+  await add.getByLabel('Name').fill('Payroll & HR');
   await page.getByRole('button', { name: 'Add category' }).click();
   await expect(page.getByText(/already exists/)).toBeVisible();
 
   // ---- Homepage sections: add, edit, reorder, hide, duplicate, delete, each reflected on the storefront.
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(Number(process.env.ACTION_TIMEOUT || 60000));
   const slow = (target) => expect(target, { timeout: 45000 });
   const order = async () => { await page.goto(base, { waitUntil: 'networkidle' }); return page.locator('main > [data-section]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-section')}|${(e.textContent || '').includes('Check heading') ? 'mine' : ''}`)); };
   const addSection = async (name) => {
@@ -296,7 +298,7 @@ try {
   };
   const saveSection = async () => { await page.getByRole('button', { name: 'Save', exact: true }).click(); await slow(page).toHaveURL(/\?saved=1/); await slow(page.getByText('Saved. The storefront is updated.')).toBeVisible(); };
   const defaultOrder = (await order()).map((s) => s.split('|')[0]);
-  assert.deepEqual(defaultOrder.filter((t) => t !== 'banner-slot' && t !== 'top'), ['quick-links', 'categories', 'rails', 'look-inside', 'languages', 'authors', 'faq'].filter((t) => defaultOrder.includes(t)), 'default order is the storefront as it was');
+  assert.deepEqual(defaultOrder.filter((t) => t !== 'banner-slot' && t !== 'top'), ['quick-links', 'categories', 'rails', 'look-inside', 'authors', 'languages', 'faq'].filter((t) => defaultOrder.includes(t)), 'default order is the storefront as it was');
   await addSection('Rich text');
   await page.locator('input[name="s.heading"]').fill('Check heading');
   await page.locator('input[name="s.text_color"]').fill('#aa0000');
@@ -404,9 +406,9 @@ try {
   await page.getByRole('button', { name: 'Save theme' }).click();
   await slow(page.getByText('Saved. The storefront is updated.')).toBeVisible();
   await page.goto(base, { waitUntil: 'networkidle' });
-  const themed = await page.evaluate(() => ({ brand: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), link: getComputedStyle(document.querySelector('.section-head .link-line')).color,
+  const themed = await page.evaluate(() => ({ brand: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), link: getComputedStyle(document.documentElement).getPropertyValue('--link').trim(),
     wrap: Math.round(document.querySelector('.carousel').closest('.wrap').getBoundingClientRect().width), btn: getComputedStyle(document.querySelector('.btn:not(.card-add):not(.card-foot .btn)')).borderTopLeftRadius }));
-  assert.equal(themed.brand, '#aa0000'); assert.equal(themed.link, 'rgb(0, 0, 204)'); assert.ok(themed.wrap <= 1280); assert.equal(themed.btn, '999px');
+  assert.equal(themed.brand, '#aa0000'); assert.equal(themed.link, '#0000cc'); assert.ok(themed.wrap <= 1280); assert.equal(themed.btn, '999px');
   await page.goto(`${base}/admin/theme`, { waitUntil: 'networkidle' });
   await page.locator('#t-ink').fill('#dddddd');
   await expect(page.getByText('Low contrast.')).toBeVisible();
@@ -542,46 +544,47 @@ try {
   await expect(page.getByRole('heading', { level: 1, name: 'Analytics' })).toBeVisible();
   const kpi = (label) => page.locator(`[data-kpi="${label}"] [data-value]`);
   await expect(kpi('Revenue')).toHaveText(/^₹[0-9,]+/);
-  await expect(kpi('Orders')).toHaveText(/^[1-9][0-9,]*$/);
+  await expect(kpi('Paid orders')).toHaveText(/^[1-9][0-9,]*$/);
   const charts = page.locator('canvas[role="img"]');
   await expect(charts.first()).toBeVisible();
-  await page.waitForFunction(() => [...document.querySelectorAll('canvas[role="img"]')].length >= 5 && [...document.querySelectorAll('canvas[role="img"]')].every((c) => c.width > 0 && c.height > 0));
-  for (const label of ['Revenue and orders over time', 'Top books by revenue', 'Revenue by category', 'Payment outcomes', 'New and returning customers per week'])
+  await page.waitForFunction(() => [...document.querySelectorAll('canvas[role="img"]')].length >= 4 && [...document.querySelectorAll('canvas[role="img"]')].every((c) => c.width > 0 && c.height > 0));
+  for (const label of ['Revenue over time', 'Paid orders by day of week', 'Paid orders by hour of day', 'New and returning customers per week'])
     await expect(page.locator(`canvas[aria-label="${label}"]`)).toBeVisible();
-  await expect(page.locator('.sr-only table caption', { hasText: 'Revenue and orders over time' })).toHaveCount(1);
+  await expect(page.locator('.sr-only table caption', { hasText: 'Revenue over time' })).toHaveCount(1);
   await expect(page.locator('[data-kpi="Revenue"] .sr-only')).toContainText('previous period');
   const revenue30 = await kpi('Revenue').innerText();
   await page.getByRole('link', { name: 'Last 7 days', exact: true }).click();
   await expect(page).toHaveURL(/range=7d/);
-  await expect(page.locator('canvas[aria-label="Revenue and orders over time"]')).toBeVisible();
+  await expect(page.locator('canvas[aria-label="Revenue over time"]')).toBeVisible();
   await page.getByRole('link', { name: 'Last 90 days', exact: true }).click();
-  await expect(page.getByText('Weekly totals, Monday to Sunday.')).toBeVisible();
+  await expect(page.getByText('Per week', { exact: true }).first()).toBeVisible();
   await page.getByRole('link', { name: 'Last 30 days', exact: true }).click();
   await expect(page).toHaveURL(/range=30d/);
-  await expect(page.getByText(/^Last 30 days,/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Last 30 days', exact: true, current: 'true' })).toBeVisible();
   expect(await kpi('Revenue').innerText()).toBe(revenue30);
-  await page.getByRole('link', { name: /Compare to previous period/ }).click();
+  await page.getByRole('link', { name: /Turn off$/ }).click();
   await expect(page).toHaveURL(/compare=0/);
   await expect(page.locator('[data-kpi="Revenue"] .sr-only')).toHaveCount(0);
-  await page.getByRole('link', { name: /Compare to previous period/ }).click();
+  await page.getByRole('link', { name: 'Compare with previous period' }).click();
   await expect(page.locator('[data-kpi="Revenue"] .sr-only')).toHaveCount(1);
   const rangeForm = page.locator('form[aria-label="Custom date range"]');
   const stampDay = (back) => new Date(Date.now() + 330 * 60000 - back * 86400000).toISOString().slice(0, 10);
+  await page.locator('summary', { hasText: 'Custom range' }).click();
   await rangeForm.getByLabel("From").fill(stampDay(10)); await rangeForm.getByLabel("To").fill(stampDay(0));
-  await rangeForm.getByRole("button", { name: "Apply custom range" }).click();
+  await rangeForm.getByRole("button", { name: "Apply" }).click();
   await expect(page).toHaveURL(/from=.*&to=/);
-  await expect(page.locator('canvas[aria-label="Revenue and orders over time"]')).toBeVisible();
+  await expect(page.locator('canvas[aria-label="Revenue over time"]')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', /\/api\/admin\/export\?from=\d{4}-\d{2}-\d{2}&to=/);
   const csv = await page.request.get(new URL(await page.getByRole('link', { name: 'Export CSV' }).getAttribute('href'), base).href);
   expect(csv.status()).toBe(200);
   expect((await csv.text()).split('\r\n')[0]).toContain('order_id,name,email');
   // A range with no orders still shows the controls and an empty state.
   await page.goto(`${base}/admin/analytics?from=2020-01-01&to=2020-01-31`, { waitUntil: 'networkidle' });
-  await expect(page.getByText('No orders in this range').first()).toBeVisible();
+  await expect(page.getByText('No paid orders in this range.').first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Last 7 days', exact: true })).toBeVisible();
 
-  // The deliberate refused saves (bad colour, bad JSON-LD, ...) answer 400 and the browser logs that; anything else is a real error.
-  assert.deepEqual(errors.filter((e) => !/^console: Failed to load resource: the server responded with a status of 400/.test(e)), []);
+  // The deliberate refused saves (bad colour, bad JSON-LD, ...) answer 400 or 409 and the browser logs that; anything else is a real error.
+  assert.deepEqual(errors.filter((e) => !/^console: Failed to load resource: the server responded with a status of (400|409)/.test(e)), []);
 } finally { await browser.close(); }
 await import('./check-banner-controls.mjs');
 console.log('Admin browser check passed: sign-in, every section, draft product, details reflected in store, save errors shown, visibility and bulk actions reflected in store, banner table with edit and delete, banner and section pages, size presets and fit, new and deleted sections, image required, ended band hidden, banner schedule kept, category address made from the name, SEO manager (filter, live counters and previews, save, storefront tags, sitemap, site defaults, reset), homepage sections (add, edit, reorder, hide, duplicate, blocks, delete, reset) and theme reflected on the storefront.');

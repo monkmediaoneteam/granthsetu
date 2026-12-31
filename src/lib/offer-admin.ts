@@ -31,7 +31,7 @@ export function parseOffer(f: FormData): OfferInput {
   const name = text(f, "name");
   if (!name || name.length > 120) throw new OfferError("Give the offer a name (up to 120 characters).");
   const targets = scope === "books" ? f.getAll("book_slugs").map(String) : scope === "collection" ? [text(f, "collection")] : scope === "category" ? [text(f, "category")] : [];
-  if (scope !== "all" && scope !== "order" && !targets.filter(Boolean).length) throw new OfferError("Choose at least one book, collection or subject.");
+  if (scope !== "all" && scope !== "order" && !targets.filter(Boolean).length) throw new OfferError("Choose at least one book, collection or category.");
   let value = 0;
   if (kind === "percent") value = int(f, "value", 1, 90, "Percent off") ?? 0;
   if (kind === "percent" && !value) throw new OfferError("Percent off must be a whole number between 1 and 90.");
@@ -79,6 +79,13 @@ export async function saveOffer(o: OfferInput): Promise<string> {
 export async function setOfferStatus(id: string, status: "active" | "paused" | "archived") {
   await sql`update offers set status=${status}, updated_at=now() where id=${id}`;
   await logEvent(null, `admin.offer.${status}`, { id });
+}
+
+/** Only an offer nobody has used can be deleted; a used one is part of past orders, so it is archived instead. */
+export async function deleteOffer(id: string) {
+  const rows = await sql`delete from offers o where id=${id} and not exists (select 1 from offer_redemptions r where r.offer_id = o.id) returning name` as { name: string }[];
+  if (!rows.length) throw new OfferError("Customers have used this offer, so it cannot be deleted. Archive it instead.");
+  await logEvent(null, "admin.offer.deleted", { id, name: rows[0].name });
 }
 
 export async function duplicateOffer(id: string): Promise<string> {

@@ -2,6 +2,7 @@ import type { Book } from "./db";
 import { siteUrl } from "./store";
 import { saleable } from './access-policy';
 import { currentPrice } from './money';
+import { bundleOf } from './bundles';
 export const isSaleable = saleable;
 
 const absolute = (url: string) => url.startsWith("/") ? `${siteUrl()}${url}` : url;
@@ -11,7 +12,7 @@ export function bookJsonLd(book: Book, url: string, saleable: boolean, now: Date
   const p = currentPrice(book, now);
   const until = p.onSale && book.sale_ends_at ? new Date(Date.parse(String(book.sale_ends_at)) - 1).toISOString().slice(0, 10) : null;
   return {
-    "@context": "https://schema.org", "@type": "Book", "@id": url, url, name: book.title,
+    "@context": "https://schema.org", "@type": bundleOf(book) ? "Product" : "Book", "@id": url, url, name: book.title,
     ...(book.subtitle && { alternativeHeadline: book.subtitle }),
     ...(book.description && { description: book.description }),
     ...(book.cover && { image: absolute(book.cover) }),
@@ -22,7 +23,7 @@ export function bookJsonLd(book: Book, url: string, saleable: boolean, now: Date
     ...(book.year && { datePublished: String(book.year) }),
     ...(book.language && { inLanguage: book.language }),
     ...(book.edition && { bookEdition: book.edition }),
-    bookFormat: "https://schema.org/EBook",
+    ...(!bundleOf(book) && { bookFormat: "https://schema.org/EBook" }),
     ...(saleable && p.price > 0 && { offers: { "@type": "Offer", url, priceCurrency: "INR", price: (p.price / 100).toFixed(2),
       ...(until && { priceValidUntil: until }), availability: "https://schema.org/InStock" } }),
   };

@@ -33,7 +33,7 @@ try {
   let localCalls = 0;
   const db = load('../src/lib/db.ts', {
     '@neondatabase/serverless': { neon },
-    './env': { requireEnv: () => fakeUrl },
+    './env': { requireEnv: () => fakeUrl }, './bundles': { bundleOf: () => null },
     './local-db': { localDatabase: () => ({ query: async (statement, parameters) => { localCalls++; return { rows: [{ n: parameters[0] }] }; } }) },
   });
   const analytics = load('../src/lib/analytics.ts', { './db': db });

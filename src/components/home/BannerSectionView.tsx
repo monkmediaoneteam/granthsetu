@@ -7,7 +7,7 @@ import { useReducedMotion } from "motion/react";
 import type { Banner, PlacedSection } from "@/lib/home";
 import { ratio } from "@/lib/banner-sections";
 
-type Item = { key: string; image: string; mobileImage: string | null; href: string | null; alt: string };
+type Item = { key: string; image: string; mobileImage: string | null; href: string | null; alt: string; fit?: "cover" | "contain" | null; focus?: string | null };
 
 // Shown only while a section set to "placeholder when empty" has no live banners.
 function placeholders(p: PlacedSection): Item[] {
@@ -20,12 +20,19 @@ function placeholders(p: PlacedSection): Item[] {
     mobileImage: wide ? "/api/placeholder/hero?variant=mobile" : null,
   }));
 }
-const toItem = (b: Banner): Item => ({ key: b.id, image: b.image!, mobileImage: b.mobileImage, href: b.href, alt: b.title });
+// A focal point "50,40" (percent from left, top) becomes the CSS object-position that keeps it in frame.
+const focusPosition = (focus: string) => focus.split(",").map((n) => `${Math.min(100, Math.max(0, Number(n)))}%`).join(" ");
+const toItem = (b: Banner): Item => ({ key: b.id, image: b.image!, mobileImage: b.mobileImage, href: b.href, alt: b.title, fit: b.fit, focus: b.focus });
 
 function Art({ item, eager, hidden }: { item: Item; eager: boolean; hidden?: boolean }) {
+  // An image that fails to load hides its banner instead of showing a broken icon. The check after mount catches early failures.
+  const img = useRef<HTMLImageElement>(null);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { const el = img.current; if (el && el.complete && el.naturalWidth === 0) setBroken(true); }, []);
+  if (broken) return null;
   const picture = <picture>
     {item.mobileImage && <source media="(max-width: 640px)" srcSet={item.mobileImage} />}
-    <img draggable={false} src={item.image} alt={item.alt} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} />
+    <img ref={img} onError={() => setBroken(true)} draggable={false} src={item.image} alt={item.alt} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} style={{ ...(item.fit ? { objectFit: item.fit } : {}), ...(item.focus ? { objectPosition: focusPosition(item.focus) } : {}) }} />
   </picture>;
   const className = `banner-item${item.mobileImage ? " has-mobile" : ""}`;
   return item.href
@@ -53,12 +60,14 @@ export default function BannerSectionView({ placed, wrap = "", eager = false }: 
   if (!items.length) return null;
 
   const shown = section.layout === "single" ? items.slice(0, 1) : items;
-  const style = { "--ratio": ratio(section.width, section.height), "--mratio": ratio(section.mobileWidth, section.mobileHeight), "--cols": section.columns, "--fit": section.fit } as CSSProperties;
+  // "Adapt to the image": no fixed shape; each banner takes its own image's proportions, uncropped.
+  const adapt = section.fit === "adapt";
+  const style = { "--ratio": adapt ? "auto" : ratio(section.width, section.height), "--mratio": adapt ? "auto" : ratio(section.mobileWidth, section.mobileHeight), "--cols": section.columns, "--fit": adapt ? "contain" : section.fit } as CSSProperties;
   const go = (step: number) => setIndex((i) => (i + step + items.length) % items.length);
   // Swipe (touch or mouse drag) moves to the next or previous banner; a swipe never opens the banner link.
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
-  const body = <section className={`banner-section layout-${section.layout}`} style={style} data-section={section.key} data-position={section.position} aria-label={section.name}
+  const body = <section className={`banner-section layout-${section.layout}`} style={style} data-fit={section.fit} data-section={section.key} data-position={section.position} aria-label={section.name}
     aria-roledescription={carousel ? "carousel" : undefined} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
     onFocusCapture={() => setHover(true)} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHover(false); }}
     onPointerDown={(e) => { if (carousel) { start.current = e.clientX; swiped.current = false; } }}

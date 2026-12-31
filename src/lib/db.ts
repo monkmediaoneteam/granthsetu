@@ -1,6 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { requireEnv } from "./env";
 import { localDatabase } from './local-db';
+import { bundleOf, fillBundle, type BundleCollection } from "./bundles";
 
 /** Constructed lazily: the build collects page data without a database, so a
  *  missing DATABASE_URL must fail on first query, not on import. */
@@ -91,9 +92,15 @@ export type Book = {
   sale_starts_at?: string | null;
   sale_ends_at?: string | null;
   release_date?: string | null;
+  /** Set on a bundle only: the books inside it that can be bought today (see bundles.ts). Server-side; never sent to the browser. */
+  parts?: Book[];
 };
 
-export type OrderItem = { slug: string; title: string; price: number; discount?: number; file_url?: string | null; file_format?: string | null; edition?: string | null; file_sha256?: string | null; list_price?: number };
+export type OrderItem = { slug: string; title: string; price: number; discount?: number; file_url?: string | null; file_format?: string | null; edition?: string | null; file_sha256?: string | null; list_price?: number;
+  /** The bundle this book was bought in, if any. */
+  bundle?: { slug: string; title: string };
+  /** GST % charged on this line; set only when GST was on. */
+  gst_rate?: number };
 
 export type Order = {
   id: string;
@@ -106,6 +113,13 @@ export type Order = {
   subtotal: number;
   tax: number;
   total: number;
+  /** GST kept with the order (columns exist once GST has been switched on). gst_rate is 0 when rates are mixed. */
+  gst_rate?: number | string | null;
+  gst_mode?: "intra" | "inter" | null;
+  cgst?: number | null;
+  sgst?: number | null;
+  igst?: number | null;
+  gstin?: string | null;
   status: "created" | "paid" | "fulfilled" | "payment_failed" | "refunded";
   razorpay_order_id: string | null;
   razorpay_payment_id: string | null;
@@ -116,14 +130,28 @@ export type Order = {
 };
 
 export async function getBooks(): Promise<Book[]> {
-  return (await sql`
+  const rows = (await sql`
     select * from books where active = true order by sort, title
   `) as Book[];
+  return (await withBundles(rows)).filter((b) => b.active);
 }
 
 export async function getBook(slug: string): Promise<Book | null> {
   const rows = (await sql`select * from books where slug = ${slug}`) as Book[];
-  return rows[0] ?? null;
+  return (await withBundles(rows))[0] ?? null;
+}
+
+// A bundle's row is filled in from its collection each time it is read, so a change to either shows at once.
+// Stores without bundles pay nothing for this.
+async function withBundles(rows: Book[]): Promise<Book[]> {
+  const wanted = [...new Set(rows.map(bundleOf).filter((s): s is string => !!s))];
+  if (!wanted.length) return rows;
+  const collections = await sql`select slug, title, description, image_url, status, to_json(publish_at)#>>'{}' as publish_at, book_slugs
+    from content_collections where slug = any(${wanted}::text[])` as BundleCollection[];
+  const inside = [...new Set(collections.flatMap((c) => (Array.isArray(c.book_slugs) ? c.book_slugs : [])))];
+  const pool = inside.length ? await sql`select * from books where slug = any(${inside}::text[])` as Book[] : [];
+  const now = new Date();
+  return rows.map((b) => { const slug = bundleOf(b); return slug ? fillBundle(b, collections.find((c) => c.slug === slug), pool, now) : b; });
 }
 
 export async function getOrder(id: string): Promise<Order | null> {

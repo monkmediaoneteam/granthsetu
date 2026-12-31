@@ -2,18 +2,23 @@
 
 import { useState } from "react";
 import { BadgePercent, TicketPercent, X } from "lucide-react";
-import type { PricedCart } from "@/lib/offers";
+import type { PricedCart } from "./usePricing";
+import { formatGstRate, gstTaxRows } from "@/lib/gst";
 import { rupees } from "@/lib/money";
 
-/** Subtotal, each applied offer, the coupon box and the total: the same numbers checkout charges. */
+/** Subtotal, each applied offer, GST, the coupon box and the total: the same numbers checkout charges. */
 export default function PricingSummary({ pricing, coupon, setCoupon, fallback, subtotal = true }: {
   pricing: PricedCart | null; coupon: string; setCoupon: (code: string) => void; fallback: string; subtotal?: boolean;
 }) {
+  const tax = pricing?.gst?.tax ?? 0;
   return <>
-    {pricing && pricing.discount > 0 && <>
+    {pricing && (pricing.discount > 0 || tax > 0) && <>
       {subtotal && <div className="summary-line"><span>Subtotal</span><span>{rupees(pricing.subtotal)}</span></div>}
       {pricing.applied.map((a) => <div className="summary-line applied-offer" key={a.id}><span><BadgePercent size={15} aria-hidden="true" />{a.code ? `Code ${a.code}` : a.name}</span><span>−{rupees(a.saving)}</span></div>)}
     </>}
+    {pricing?.gst && tax > 0 && (pricing.gst.rates.length > 1
+      ? pricing.gst.rates.filter((r) => r.tax > 0).map((r) => <div className="summary-line" key={r.rate}><span>{pricing.gst!.gst_mode === "inter" ? "IGST" : "CGST + SGST"} ({formatGstRate(r.rate)})</span><span>{rupees(r.tax)}</span></div>)
+      : gstTaxRows(pricing.gst).map((r) => <div className="summary-line" key={r.label}><span>{r.label}</span><span>{rupees(r.amount)}</span></div>))}
     {pricing && <CouponBox coupon={coupon} setCoupon={setCoupon} result={pricing.coupon} />}
     <div className="summary-line summary-total"><span>Total</span><span>{pricing ? rupees(pricing.total) : fallback}</span></div>
     {pricing && pricing.discount > 0 && <p className="you-save">You save {rupees(pricing.discount)}</p>}

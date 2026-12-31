@@ -1,77 +1,33 @@
 import { redirect } from "next/navigation";
-import { adminSignInConfigured, signIn } from "@/lib/admin-auth";
+import { adminSignInConfigured, isAdmin, signIn } from "@/lib/admin-auth";
 import { STORE } from "@/lib/store";
+import LoginForm, { type LoginState } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sign in", robots: { index: false, follow: false } };
 
-export default async function AdminLogin({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string }>;
-}) {
-  const { error } = await searchParams;
+async function attempt(_previous: LoginState, form: FormData): Promise<LoginState> {
+  "use server";
+  const email = String(form.get("email") || "");
+  const result = await signIn(email, String(form.get("password") || ""));
+  if (result === "ok") redirect("/admin");
+  return { email: email.slice(0, 256), error: result === "locked" ? "Too many wrong attempts. Wait an hour, then try again." : "That email or password is not correct." };
+}
+
+export default async function AdminLogin() {
   const configured = adminSignInConfigured();
-
-  async function attempt(formData: FormData) {
-    "use server";
-    const ok = await signIn(String(formData.get("email") || ""), String(formData.get("password") || ""));
-    redirect(ok ? "/admin" : "/admin/login?error=1");
-  }
-
+  if (configured && await isAdmin()) redirect("/admin");
   return (
-    // Same frame as the TallySync sign-in: a centred card on its own full-height page.
+    // Own full-screen frame: the shared .wrap is full-width and left-aligned, which pinned this form to the top-left corner.
     <main className="grid min-h-[100svh] place-items-center bg-[var(--bg-2)] px-4 py-10 sm:py-16">
       <div className="w-full max-w-[420px] rounded-[var(--radius-3)] border border-[var(--line)] bg-[var(--bg)] p-6 shadow-[var(--shadow-e3)] sm:p-10">
-      <div className="mb-6">
-        <img src="/assets/granthsetu-logo.webp" alt={STORE.name} width={160} height={68} style={{ height: 46, width: "auto" }} />
-      </div>
-      <h1 className="title title-lg mb-2">Admin sign in</h1>
-      <hr className="gold-rule mb-8" />
-
-      {!configured ? (
-        <p className="text-[15px] leading-relaxed text-ink-soft">
-          Administration is not configured on this deployment. Set ADMIN_EMAIL and ADMIN_PASSWORD in Vercel.
-        </p>
-      ) : (
-        <form action={attempt}>
-          <label className="field-label" htmlFor="email">
-            Admin email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            required
-            autoFocus
-            autoComplete="username"
-            className="field-input"
-            aria-describedby={error ? "login-error" : undefined}
-          />
-          <label className="field-label mt-5" htmlFor="password">
-            Admin password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-            className="field-input"
-          />
-          {error && (
-            <p id="login-error" role="alert" className="mt-3 text-sm text-danger">
-              That email or password is not correct.
-            </p>
-          )}
-          <button className="btn btn-primary mt-6 w-full justify-center" type="submit">
-            Sign in
-          </button>
-          <p className="mt-4 text-[13px] text-ink-soft">
-            Stays signed in on this browser for seven days.
-          </p>
-        </form>
-      )}
+        <div className="mb-6">
+          <img src="/assets/granthsetu-logo.webp" alt={STORE.name} width={160} height={68} style={{ height: 46, width: "auto" }} />
+        </div>
+        <h1 className="title title-lg mb-2">Admin sign in</h1>
+        <hr className="gold-rule mb-8" />
+        {configured ? <LoginForm action={attempt} />
+          : <p className="text-[15px] leading-relaxed text-ink-soft">Admin sign-in has not been set up for this store yet. Contact whoever looks after the website.</p>}
       </div>
     </main>
   );

@@ -11,6 +11,7 @@ import { getReader } from "@/lib/reader-auth";
 import WishlistProvider from "@/components/WishlistProvider";
 import { getSiteSettings } from "@/lib/site-settings";
 import { themeCss } from "@/lib/theme";
+import { parseGstConfig } from "@/lib/gst";
 import Reveal from "@/components/motion/Reveal";
 
 // A database error must never take down every page: the frame falls back to an empty menu.
@@ -18,14 +19,15 @@ async function frameData() {
   try {
     const [categories, content, previews] = await Promise.all([getCategories(), getPublicContent(), categoryCovers()]);
     const announcement = publicModules(content.modules).find((m) => m.type === "announcement") ?? null;
-    return { nav: buildNav(categories), categories, previews, announcement: announcement && { title: announcement.title, link_url: contentUrl(announcement.link_url) } };
-  } catch { console.error("[layout] storefront frame data unavailable"); return { nav: { primary: [], more: [] }, categories: [], previews: {}, announcement: null }; }
+    const bundles = content.collections.filter((c) => c.bundle).map((c) => ({ slug: c.slug, title: c.title, books: c.book_slugs }));
+    return { nav: buildNav(categories), categories, previews, bundles, announcement: announcement && { title: announcement.title, link_url: contentUrl(announcement.link_url) } };
+  } catch { console.error("[layout] storefront frame data unavailable"); return { nav: { primary: [], more: [] }, categories: [], previews: {}, bundles: [], announcement: null }; }
 }
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
-  const [{ nav, categories, previews, announcement }, reader, saved] = await Promise.all([frameData(), getReader().catch(() => null), getSiteSettings()]);
-  const theme = themeCss(saved.theme);
-  return <CartProvider><WishlistProvider signedIn={!!reader}>
+  const [{ nav, categories, previews, bundles, announcement }, reader, saved] = await Promise.all([frameData(), getReader().catch(() => null), getSiteSettings()]);
+  const theme = themeCss(saved.theme), gst = parseGstConfig(saved.gst);
+  return <CartProvider bundles={bundles} gstRate={gst.enabled ? gst.ratePercent : null}><WishlistProvider signedIn={!!reader}>
     {theme && <style id="theme-settings" dangerouslySetInnerHTML={{ __html: theme }} />}
     <a href="#main" className="skip-link" tabIndex={0}>Skip to content</a>
     <StoreHeader name={STORE.name} nav={nav} announcement={announcement} previews={previews} />

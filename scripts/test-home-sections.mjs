@@ -67,6 +67,7 @@ assert.equal(dflt.find(s => s.type === 'faq').blocks.length, 6, 'the six questio
 assert.deepEqual(dflt.find(s => s.type === 'quick-links').blocks.map(b => b.settings.label), ['Bestsellers', 'New arrivals', 'Offers', 'Under ₹199', 'PDF editions', 'All books']);
 assert.equal(dflt.find(s => s.type === 'categories').settings.heading, 'Browse by subject');
 assert.equal(dflt.find(s => s.type === 'rails').settings.limit, 12);
+assert.equal(dflt.find(s => s.type === 'rails').settings.show_trending, true);
 // a default section draws no wrapper styling at all: it looks exactly like before
 for (const s of dflt) assert.deepEqual(sectionFrame(s.settings), { className: 'hs', style: {} }, `${s.type} default frame is bare`);
 

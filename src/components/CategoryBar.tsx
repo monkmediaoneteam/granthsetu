@@ -13,8 +13,8 @@ export default function CategoryBar({ nav, previews }: { nav: { primary: NavCate
       <div className="mega-panel mega-all">{all.map((c) => <div key={c.slug} className="mega-links"><Link className="mega-head" href={`/category/${c.slug}`}>{c.name}</Link>
         {c.children.map((child) => <Link key={child.slug} href={`/category/${child.slug}`}>{child.name}</Link>)}</div>)}</div></div>
       : <Link className="mega-all-btn" href="/search"><Menu size={15} strokeWidth={2.2} aria-hidden="true" /><span>All Books</span></Link>}
-    <Link href="/search?sort=new">New Arrivals</Link>
-    <Link href="/search?sort=popular">Bestsellers</Link>
+    <Link href="/search?list=new">New Arrivals</Link>
+    <Link href="/search?list=bestsellers">Bestsellers</Link>
     {nav.primary.slice(0, 4).map((c) => {
       const covers = coversFor(c);
       if (!c.children.length && !covers.length) return <Link key={c.slug} href={`/category/${c.slug}`}>{c.name}</Link>;

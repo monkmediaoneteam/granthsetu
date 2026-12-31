@@ -43,7 +43,7 @@ async function load(path) {
   js = js.replace(/import \{([^}]+)\} from ["']([^"']+)["'];?/g, (statement, names, name) => name.startsWith('node:') ? statement : `const {${names.replace(/\bas\b/g, ':')}} = globalThis.publishingRouteDependencies[${JSON.stringify(name === './db' ? '@/lib/db' : name)}];`)
     .replace(/import AdminShell from "@\/components\/AdminShell";/, 'const AdminShell = globalThis.publishingRouteDependencies["@/components/AdminShell"].default;')
     .replace(/import sharp from "sharp";/, 'const sharp = globalThis.publishingRouteDependencies.sharp.default;')
-    .replace(/import (\w+) from "(\.[^"]+)";/g, (statement, name, from) => `const ${name} = globalThis.publishingRouteDependencies[${JSON.stringify(from)}].default;`);
+    .replace(/import (\w+) from "((?:\.|@\/components\/)[^"]+)";/g, (statement, name, from) => `const ${name} = globalThis.publishingRouteDependencies[${JSON.stringify(from)}].default;`);
   return import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 }
 const json = (path, body, extraHeaders = {}, requestOrigin = origin) => new Request(`${origin}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(requestOrigin ? { Origin: requestOrigin } : {}), ...extraHeaders }, body: JSON.stringify(body) });
@@ -62,12 +62,19 @@ try {
   dependencies['@/lib/media'] = await load('../src/lib/media.ts');
   dependencies['@/lib/admin-catalogue'] = await load('../src/lib/admin-catalogue.ts');
   dependencies['@/lib/file-types'] = await load('../src/lib/file-types.ts');
+  dependencies['@/lib/file-hosts'] = dependencies['./file-hosts'] = await load('../src/lib/file-hosts.ts');
+  dependencies['./money'] = await load('../src/lib/money.ts');
   dependencies['@/lib/admin-sale'] = await load('../src/lib/admin-sale.ts');
   dependencies['@/lib/money'] = await load('../src/lib/money.ts');
   // File cleanup talks to the Blob store; here it only records what it was asked to remove (the rules are tested in test-storage.mjs).
   dependencies['@/lib/storage-admin'] = { booksDocs: (slugs) => dependencies['@/lib/db'].sql`select to_jsonb(t)::text as doc from books t where slug = any(${slugs}::text[])`,
     pathsBefore: async (q) => (await q).map((r) => r.doc), releaseQuietly: async (paths) => { (globalThis.releasedUploads ??= []).push(...paths); return paths.length; } };
+  dependencies['@/lib/storage'] = { storedFiles: async () => [] };
+  dependencies['@/lib/storage-admin'].blobApi = () => ({});
   dependencies['@/lib/offers'] = await load('../src/lib/offers.ts');
+  dependencies['@/components/ActionForm'] = { default: ({ children, action, className }) => dependencies['react/jsx-runtime'].jsx('form', { action, method: 'post', className, children }) };
+  dependencies['@/components/admin/PhoneList'] = { PhoneList: () => null, PhoneRow: () => null, shortDay: () => '' };
+  dependencies['@/components/admin/RowMenu'] = dependencies['@/components/admin/Pager'] = dependencies['./SortSelect'] = { default: () => null };
   dependencies['../BookForm'] = await load('../src/app/admin/books/BookForm.tsx');
   dependencies['../BookUpload'] = { default: () => null };
   dependencies['../StatusBadge'] = dependencies['./StatusBadge'] = await load('../src/app/admin/books/StatusBadge.tsx');
@@ -206,20 +213,20 @@ try {
   assert.equal((await adminBooks.POST(form('/api/admin/book', releaseForm))).status, 409);
   await db.query("update publishing_assets set reviewed=true where id='existing-manuscript'");
   assert.equal((await adminBooks.POST(form('/api/admin/book', releaseForm))).status, 303);
-  assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'hide', slug: 'existing-firstparty' }))).status, 303);
+  assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'status', status: 'hidden', slug: 'existing-firstparty' }))).status, 303);
   assert.equal((await db.query("select active from books where slug='existing-firstparty'")).rows[0].active, false);
-  assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'show', slug: 'existing-firstparty' }))).status, 303);
+  assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'status', status: 'on-sale', slug: 'existing-firstparty' }))).status, 303);
   const bulk = (op, slugs, extra = {}) => { const body = new URLSearchParams({ action: 'bulk', op, ...extra }); for (const slug of slugs) body.append('slugs', slug); return new Request(`${origin}/api/admin/book`, { method: 'POST', headers: { Origin: origin }, body }); };
-  assert.equal((await adminBooks.POST(bulk('hide', []))).status, 400);
+  assert.equal((await adminBooks.POST(bulk('hidden', []))).status, 400);
   assert.equal((await adminBooks.POST(bulk('explode', ['existing-firstparty']))).status, 400);
-  assert.equal((await adminBooks.POST(bulk('hide', ['Bad Slug']))).status, 400);
-  const hidden = await adminBooks.POST(bulk('hide', ['existing-firstparty', 'test-released-title'], { back: 'q=exist&status=on-sale&evil=1' }));
+  assert.equal((await adminBooks.POST(bulk('hidden', ['Bad Slug']))).status, 400);
+  const hidden = await adminBooks.POST(bulk('hidden', ['existing-firstparty', 'test-released-title'], { back: 'q=exist&status=on-sale&evil=1' }));
   assert.match(hidden.headers.get('location'), /\/admin\/books\?q=exist&status=on-sale&notice=/, 'bulk keeps the list search and filter');
   assert.equal(hidden.status, 303);
-  assert.match(decodeURIComponent(hidden.headers.get('location')), /Removed 1 book from the store\. 1 skipped/);
+  assert.match(decodeURIComponent(hidden.headers.get('location')), /1 book is now Hidden\. Not changed: Test title: Book not found, or it is an author submission/);
   assert.equal((await db.query("select active from books where slug='existing-firstparty'")).rows[0].active, false);
   assert.equal((await db.query("select active from books where slug='test-released-title'")).rows[0].active, true, 'bulk never changes developer submissions');
-  assert.equal((await adminBooks.POST(bulk('show', ['existing-firstparty']))).status, 303);
+  assert.equal((await adminBooks.POST(bulk('on-sale', ['existing-firstparty']))).status, 303);
   assert.equal((await db.query("select active from books where slug='existing-firstparty'")).rows[0].active, true);
   await db.query("insert into books(slug,title,price_inr) values('bulk-a','Bulk A',100),('bulk-b','Bulk B',100)");
   assert.equal((await adminBooks.POST(bulk('delete', ['bulk-a', 'bulk-b']))).status, 400, 'bulk delete needs confirmation');
@@ -244,7 +251,7 @@ try {
   assert.equal((adminMarkup.match(/name="action" value="release"/g) ?? []).length, 1);
   // One home per setting: details, release, delete and visibility for a product; archive for the submission.
   // Discounts live on the Offers screen, and the regular price only in the details form.
-  assert.equal((adminMarkup.match(/<form\b/g) ?? []).length, 5);
+  assert.equal((adminMarkup.match(/<form\b/g) ?? []).length, 7);
   assert.equal((adminMarkup.match(/name="action" value="price"/g) ?? []).length, 0, 'no second price form');
   assert.equal((adminMarkup.match(/name="sale_price"/g) ?? []).length, 0, 'offers are not edited on the product');
   assert.equal((adminMarkup.match(/name="price_inr"/g) ?? []).length, 1);
@@ -274,9 +281,9 @@ try {
   assert.equal(slugify('  Café — Résumé!! '), 'cafe-resume');
   const created = await adminBooks.POST(form('/api/admin/book', { action: 'create', title: 'Auto Slug Check', slug: '' }));
   assert.equal(created.status, 303);
-  assert.match(created.headers.get('location'), /\/admin\/books\/auto-slug-check\?saved=1$/);
+  assert.match(created.headers.get('location'), /\/admin\/books\/auto-slug-check\?saved=hidden$/);
   const again = await adminBooks.POST(form('/api/admin/book', { action: 'create', title: 'Auto Slug Check' }));
-  assert.match(again.headers.get('location'), /\/admin\/books\/auto-slug-check-2\?saved=1$/, 'same name gets a numbered address');
+  assert.match(again.headers.get('location'), /\/admin\/books\/auto-slug-check-2\?saved=hidden$/, 'same name gets a numbered address');
   assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'create', title: '!!!' }))).status, 400, 'a name with no letters needs a typed address');
   await db.query("delete from books where slug in ('auto-slug-check','auto-slug-check-2')");
   // Admin images (banners, categories): only real JPEG/PNG/WebP files are kept and served.
@@ -307,12 +314,12 @@ try {
   assert.equal((await productFiles.POST(json('/api/admin/book-files', { action: 'ticket', slug: 'no-file-yet', kind: 'cover' }))).status, 200);
   // Put on sale is refused without a file, and the edit page says why.
   assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'price', slug: 'no-file-yet', price: '5' }))).status, 303);
-  assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'put-on-sale', slug: 'no-file-yet' }))).status, 409);
+  assert.equal((await adminBooks.POST(form('/api/admin/book', { action: 'status', status: 'on-sale', slug: 'no-file-yet' }))).status, 409);
   assert.equal((await db.query("select release_approved from books where slug='no-file-yet'")).rows[0].release_approved, false);
   const noFileMarkup = await edit('no-file-yet');
-  assert.match(noFileMarkup, /Before it can go on sale/);
+  assert.match(noFileMarkup, /First: Upload the book file/);
   assert.match(noFileMarkup, /Upload the book file\./);
-  assert.match(noFileMarkup, /<button[^>]*disabled=""[^>]*>.*Put on sale/s);
+  assert.match(noFileMarkup, /<button[^>]*disabled=""[^>]*>(?:(?!<button).)*On sale/s);
   await db.query("delete from books where slug='no-file-yet'");
   admin = false;
   assert.equal((await assets.GET(new Request(origin), { params: Promise.resolve({ id: registered[0].id }) })).status, 404);

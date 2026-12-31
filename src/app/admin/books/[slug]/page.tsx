@@ -2,8 +2,9 @@ import { sql, type Book } from "@/lib/db";
 import { notFound, redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin-auth";
 import AdminShell from "@/components/AdminShell";
-import { ArrowLeft, Archive, PackageCheck, Check, ExternalLink, Eye, EyeOff, Rocket, TicketPercent, Trash2, X } from "lucide-react";
-import { PRODUCT_STATUSES, productStatus, releaseChecklist } from "@/lib/admin-catalogue";
+import { ArrowLeft, Archive, PackageCheck, ExternalLink, Eye, TicketPercent, Trash2 } from "lucide-react";
+import { PRODUCT_STATUSES, productStatus } from "@/lib/admin-catalogue";
+import { STATUS_CHOICES, isStatusChoice } from "@/lib/product-status";
 import { fileCheck } from "@/lib/admin-sale";
 import { currentPrice, rupees } from "@/lib/money";
 import { isLive, type Offer } from "@/lib/offers";
@@ -29,29 +30,31 @@ export default async function EditProduct({
   if (!(await isAdmin())) redirect("/admin/login");
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) notFound();
 
-  const [rows, categories, sold, offerRows, reviewed, authors] = await Promise.all([
+  const [rows, categories, authors, sold, offerRows, reviewed] = await Promise.all([
     sql`select * from books where slug=${slug}`,
     sql`select slug,name from categories where status<>'archived' order by sort,name`,
+    sql`select id,name from author_profiles order by name`,
     sql`select count(*)::int as orders from downloads where book_slug=${slug}`,
     // Offers are optional (set up from the Offers screen); without the table there are none to show.
     (async () => { try { return await sql`select * from offers where status<>'archived' order by created_at desc`; } catch { return []; } })(),
     sql`select count(*)::int as n from publishing_submissions where status='approved'`,
-    sql`select id,name from author_profiles order by name`,
   ]);
-  // Releasing a reviewed author submission replaces this product's file; offered only when one is waiting.
+  // Releasing a reviewed author submission replaces this book's file; offered only when one is waiting.
   const canReleaseSubmission = ((reviewed as { n: number }[])[0]?.n ?? 0) > 0 || !!b0(rows)?.submission_id;
   const b = (rows as AdminProduct[])[0];
   if (!b) notFound();
+  // A bundle is edited on its collection.
+  if (b.facts?._bundle_of) redirect(`/admin/platform/collections?edit=${encodeURIComponent(b.facts._bundle_of)}`);
   const orders = (sold as { orders: number }[])[0]?.orders ?? 0;
   const status = productStatus(b);
   const now = new Date();
-  // Offers that reach this product directly. Collection and whole-order offers are listed on the Offers screen.
+  // Offers that reach this book directly. Collection and whole-order offers are listed on the Offers screen.
   const offers = (offerRows as Offer[]).filter((o) => o.scope === "all" || (o.scope === "books" && !!o.targets?.includes(b.slug))
     || (o.scope === "category" && !!b.category_slug && !!o.targets?.includes(b.category_slug)));
   const ownSale = currentPrice(b, now);
 
   const notices = <>
-    {saved && <p className="mb-4 rounded-2 border border-brand/30 bg-brand/5 px-4 py-3 text-[15px] text-brand" role="status">Saved. The storefront now shows these changes.</p>}
+    {saved && <p className="mb-4 rounded-2 border border-brand/30 bg-brand/5 px-4 py-3 text-[15px] text-brand" role="status">{isStatusChoice(saved) ? `Now ${PRODUCT_STATUSES[saved]}. ${STATUS_CHOICES.find((c) => c.value === saved)?.hint}` : "Saved. The storefront now shows these changes."}</p>}
     {error && <p className="mb-4 rounded-2 border border-danger/30 bg-danger/10 px-4 py-3 text-[15px] text-danger" role="alert"><strong>Not saved.</strong> {error} None of the changes in that form were applied; fix this and save again.</p>}
   </>;
   const header = <div className="flex flex-wrap gap-2">
@@ -82,21 +85,18 @@ export default async function EditProduct({
     );
   }
 
-  // "File scan clean" is set by Put on sale itself for products uploaded here, so it is not a separate step.
-  const checklist = releaseChecklist(b).filter((i) => i.label !== "File scan clean");
   const file = await fileCheck(process.cwd(), b.file_url, b.file_sha256 ?? null);
-  // Everything that still stands between this product and "Put on sale", in the order the admin fixes them.
+  // Everything that still stands between this book and On sale, in the order the admin fixes them.
   const uploadedType = b.facts?._file_type ?? null;
   const blockers = [
     ...(!b.file_url ? ["Upload the book file."] : !file.ok && file.reason ? [file.reason] : []),
     ...(b.file_url && uploadedType && b.file_format && uploadedType !== b.file_format ? [`The attached file is ${uploadedType}, but the book is sold as ${b.file_format}. Upload a ${b.file_format} file or change the file type.`] : []),
     ...(b.price_inr > 0 ? [] : ["Set a regular price in Book details."]),
   ];
-  const canRelease = !b.release_approved && blockers.length === 0;
   const attachedFile = b.file_url ? { name: b.facts?._file_name || `${b.file_format ?? "PDF"} file`, detail: [b.file_format ?? "PDF", b.file_size].filter(Boolean).join(" · ") } : null;
   const attachedCover = b.cover ? { name: "Cover image", detail: "Shown on the store", image: b.cover } : null;
   return (
-    <AdminShell active="books" title={b.title} subtitle={`${(categories as { slug: string; name: string }[]).find((c) => c.slug === b.category_slug)?.name ?? "No subject"} · ${orders ? `${orders} orders` : "No sales yet"}`} actions={header}>
+    <AdminShell active="books" title={b.title} subtitle={`${(categories as { slug: string; name: string }[]).find((c) => c.slug === b.category_slug)?.name ?? "No category"} · ${orders ? `${orders} orders` : "No sales yet"}`} actions={header}>
       {notices}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="order-2 min-w-0 xl:order-1">
@@ -120,41 +120,38 @@ export default async function EditProduct({
             <h2 id="danger-heading" className="font-semibold text-danger">Delete book</h2>
             <form action="/api/admin/book" method="post" className="mt-3 grid gap-3">
               <input type="hidden" name="action" value="delete" /><input type="hidden" name="slug" value={b.slug} />
-              <p className="text-sm text-ink-soft">Deletion is permanent. Books with orders or wishlists cannot be deleted; remove them from the store instead.</p>
+              <p className="text-sm text-ink-soft">Deletion is permanent. Books with orders or wishlists cannot be deleted; set them to Hidden instead.</p>
               <label className="flex items-start gap-2 text-[15px]"><input type="checkbox" name="confirmed" required className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--color-brand)]" /> I confirm permanent deletion of this book.</label>
               <button className="btn btn-ghost justify-self-start text-danger" type="submit"><Trash2 size={16} aria-hidden="true" />Delete book</button>
             </form>
           </section>
         </div>
 
-        <aside className="order-1 grid gap-4 xl:sticky xl:top-6 xl:order-2">
+        <aside className="order-1 grid min-w-0 gap-4 xl:sticky xl:top-6 xl:order-2 [&>*]:min-w-0">
           <section className="rounded-xl border border-line bg-white p-5" aria-labelledby="status-heading">
             <div className="flex items-center justify-between gap-3">
               <h2 id="status-heading" className="font-semibold">Status</h2>
               <StatusBadge status={status} />
             </div>
             <div className="mt-4 flex items-center gap-3">
-              {b.cover ? <img src={b.cover} alt="" className="h-16 w-16 rounded-2 border border-line object-cover" /> : <span className="grid h-16 w-16 place-items-center rounded-2 bg-bg-3 text-[11px] text-ink-soft">No cover</span>}
+              {b.cover ? <img src={b.cover} alt="" className="h-16 w-16 rounded-2 border border-line object-contain" /> : <span className="grid h-16 w-16 place-items-center rounded-2 bg-bg-3 text-[11px] text-ink-soft">No cover</span>}
               <p className="text-sm text-ink-soft">{b.file_format ?? "PDF"}{b.file_size ? ` · ${b.file_size}` : ""}<br />{b.price_inr > 0 ? rupees(b.price_inr) : "No price yet"}</p>
             </div>
-            <ul className="mt-4 grid gap-1.5" aria-label="Release checklist">{checklist.map((i) => <li key={i.label} className={`flex items-center gap-2 text-sm ${i.ok ? "text-ink" : "text-ink-soft"}`}>
-              {i.ok ? <Check size={14} className="text-brand" aria-hidden="true" /> : <X size={14} aria-hidden="true" />}{i.label}<span className="sr-only">{i.ok ? ": done" : ": missing"}</span></li>)}</ul>
-            {!b.release_approved && blockers.length > 0 && <div className="mt-4 rounded-2 border border-danger/30 bg-danger/5 p-3 text-sm" role="note">
-              <p className="font-medium text-danger">Before it can go on sale</p>
-              <ul className="mt-1 grid list-disc gap-1 pl-5 text-ink">{blockers.map((x) => <li key={x}>{x}</li>)}</ul>
-            </div>}
-            {!b.release_approved && <form action="/api/admin/book" method="post" className="mt-4">
-              <input type="hidden" name="action" value="put-on-sale" /><input type="hidden" name="slug" value={b.slug} />
-              <button className="btn btn-primary w-full" type="submit" disabled={!canRelease}>
-                <Rocket size={16} aria-hidden="true" /> Put on sale</button>
-            </form>}
-            <form action="/api/admin/book" method="post" className="mt-2">
-              <input type="hidden" name="action" value={b.active ? "hide" : "show"} /><input type="hidden" name="slug" value={b.slug} />
-              <button className="btn btn-ghost w-full" type="submit">{b.active ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}{b.active ? "Remove from store" : "Restore to store"}</button>
-            </form>
+            <div className="mt-4 grid gap-2" role="group" aria-label="Change status">{STATUS_CHOICES.map((c) => {
+              const current = status === c.value;
+              const blocked = !current && c.value === "on-sale" && blockers.length > 0;
+              return <form key={c.value} action="/api/admin/book" method="post">
+                <input type="hidden" name="action" value="status" /><input type="hidden" name="slug" value={b.slug} /><input type="hidden" name="status" value={c.value} />
+                <button type="submit" disabled={current || blocked} aria-pressed={current}
+                  className={`w-full rounded-2 border p-3 text-left text-sm ${current ? "border-brand bg-brand/5" : blocked ? "cursor-not-allowed border-line bg-bg-2" : "border-line hover:border-brand"}`}>
+                  <span className="block font-medium">{PRODUCT_STATUSES[c.value]}{current && <span className="font-normal text-brand"> · now</span>}</span>
+                  <span className="block text-xs text-ink-soft">{c.hint}</span>
+                  {blocked && <span className="mt-1 block text-xs text-ink">First: {blockers.join(" ")}</span>}
+                </button></form>;
+            })}</div>
           </section>
 
-          <section className="grid gap-3 rounded-xl border border-line bg-white p-5" aria-labelledby="files-heading">
+          <section className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border border-line bg-white p-5" aria-labelledby="files-heading">
             <h2 id="files-heading" className="font-semibold">Files</h2>
             <BookUpload slug={b.slug} kind="pdf" attached={attachedFile} onSale={!!b.release_approved} />
             <div className="border-t border-line pt-3"><BookUpload slug={b.slug} kind="cover" attached={attachedCover} /></div>
@@ -168,7 +165,7 @@ export default async function EditProduct({
             {offers.length ? <ul className="mt-3 grid gap-2">{offers.map((o) => <li key={o.id} className="flex items-center justify-between gap-2 text-sm">
               <span className="flex min-w-0 items-center gap-2"><TicketPercent size={15} className="shrink-0 text-ink-soft" aria-hidden="true" /><span className="truncate">{o.name}</span></span>
               <span className="shrink-0 text-xs text-ink-soft">{isLive(o, now) ? "Live" : o.status === "paused" ? "Paused" : o.status === "draft" ? "Draft" : "Not running"}</span></li>)}</ul>
-              : <p className="mt-2 text-sm text-ink-soft">No offer applies to this book. Discounts, coupons and bundles are created on the Offers screen.</p>}
+              : <p className="mt-2 text-sm text-ink-soft">No offer applies to this book. Discounts and coupons are created on the Offers screen.</p>}
             {b.sale_price_inr != null && <form action="/api/admin/book" method="post" className="mt-4 grid gap-2 border-t border-line pt-3">
               <input type="hidden" name="action" value="pricing" /><input type="hidden" name="slug" value={b.slug} />
               <p className="text-sm text-ink-soft">This book also has its own sale price of {rupees(b.sale_price_inr)}{ownSale.onSale ? " (running now)" : ""}, set before Offers existed. Remove it and use an offer instead.</p>
