@@ -30,7 +30,7 @@ export default async function AdminProducts({
   const trendingOnly = wanted === "trending";
   const filter = (Object.hasOwn(PRODUCT_STATUSES, wanted) ? wanted : "") as ProductStatus | "";
   const [rows, categories, sold, history] = await Promise.all([
-    sql`select * from books order by sort, title`,
+    sql`select * from books where coalesce(facts->>'_bundle_of','') = '' order by sort, title`,
     sql`select slug,name from categories order by sort,name`,
     sql`select book_slug, count(*)::int as orders from downloads group by book_slug`,
     // When each book was added and last changed, from the admin history.

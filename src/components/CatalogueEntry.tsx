@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PublicBook } from "./book-data";
 import AddToCart from "./AddToCart";
+import GstNote from "./GstNote";
 import BuyNow from "./BuyNow";
 import Price from "./Price";
 import Book3D from "./motion/Book3D";
@@ -10,7 +11,7 @@ import Morph, { morphName } from "./motion/Morph";
 export default function CatalogueEntry({ book, index, enabled, morph = true }: { book: PublicBook; index: number; enabled: boolean; morph?: boolean }) {
   const href = `/books/${encodeURIComponent(book.slug)}`;
   const cover = <Book3D src={book.cover} title={book.title} sizes="(max-width: 760px) 60vw, 220px" priority={index === 1} />;
-  const chips = [book.file_format, book.pages ? `${book.pages} pages` : null, book.language, book.edition].filter(Boolean) as string[];
+  const chips = [book.bundle ? `Bundle of ${book.bundle} books` : book.file_format, book.pages ? `${book.pages} pages` : null, book.language, book.edition].filter(Boolean) as string[];
   return <article className="entry surface surface-lit reveal" data-book-card>
     <Link href={href} className="entry-plate plate" tabIndex={-1} aria-label={`View ${book.title}`}>{morph ? <Morph name={morphName(book.slug)}>{cover}</Morph> : cover}</Link>
     <div className="entry-info">
@@ -19,7 +20,7 @@ export default function CatalogueEntry({ book, index, enabled, morph = true }: {
       {book.authorship && <p className="card-author">{book.authorship}</p>}
       {chips.length > 0 && <ul className="entry-chips">{chips.map((c) => <li key={c} className="chip">{c}</li>)}</ul>}
       <Link className="link-line" href={href}>Inside the book <span aria-hidden="true">→</span></Link>
-      <div className="entry-buy"><Price book={book} size="page" />
+      <div className="entry-buy"><div><Price book={book} size="page" /><GstNote rates={book.gstRates} /></div>
         <AddToCart slug={book.slug} title={book.title} enabled={enabled} saleable={book.saleable} saveable={book.saveable} variant="page" />
         <BuyNow slug={book.slug} title={book.title} enabled={enabled} saleable={book.saleable} /></div>
     </div>

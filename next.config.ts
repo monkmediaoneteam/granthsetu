@@ -15,6 +15,8 @@ const config: NextConfig = {
     "/admin/books": ["./private/books/**"],
     // "Turn on offers" applies this migration from admin.
     "/api/admin/offers": ["./migrations/008-offers.sql"],
+    // Switching GST on adds its columns to orders.
+    "/api/admin/gst": ["./migrations/013-order-gst.sql"],
   },
   async headers() {
     return [

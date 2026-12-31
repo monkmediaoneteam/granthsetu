@@ -63,13 +63,20 @@ export async function revokeOrder(orderId: string, paymentId: string): Promise<b
  *  Runs once: afterwards the order total equals the payment and verification takes the plain path. */
 async function recordCouponSaving<T extends Order>(order: T, saving: number, promotions: { code?: string; value?: number; reference_id?: string; description?: string }[]): Promise<T> {
   const total = order.total - saving;
+  // The tax comes down with the payment, so the discount shown is the saving before tax: subtotal - discount + tax = total.
   const tax = Math.round(order.tax * total / order.total);
   const offers = [...(order.offers || []), ...promotions.filter((p) => p.code && p.value).map((p) => ({ id: p.reference_id || p.code!, name: p.description || p.code!, code: p.code!, saving: p.value! }))];
-  const discount = (order.discount || 0) + saving;
-  const rows = await sql`
+  const discount = (order.discount || 0) + saving - (order.tax - tax);
+  const cgst = Math.floor(tax / 2);
+  // The GST split is on the order only when GST was charged.
+  const rows = (order.gst_mode ? await sql`
+    update orders set total = ${total}, tax = ${tax}, discount = ${discount}, offers = ${JSON.stringify(offers)}::jsonb,
+      cgst = ${order.gst_mode === "inter" ? 0 : cgst}, sgst = ${order.gst_mode === "inter" ? 0 : tax - cgst}, igst = ${order.gst_mode === "inter" ? tax : 0}
+    where id = ${order.id} and total = ${order.total} returning *
+  ` : await sql`
     update orders set total = ${total}, tax = ${tax}, discount = ${discount}, offers = ${JSON.stringify(offers)}::jsonb
     where id = ${order.id} and total = ${order.total} returning *
-  ` as T[];
+  `) as T[];
   if (!rows[0]) throw new Error("Order changed while recording the coupon");
   return rows[0];
 }
@@ -89,7 +96,7 @@ export async function fulfilOrder(ref: string, paymentId: string | null): Promis
     if (payment.amount_refunded > 0) return revokeOrder(order.id, payment.id);
     if (payment.promotionSaving) order = await recordCouponSaving(order, payment.promotionSaving, payment.promotions || []);
   }
-  if (!order.items.length || order.items.length > 20) throw new Error("Invalid persisted order items");
+  if (!order.items.length || order.items.length > 100) throw new Error("Invalid persisted order items");
   const payload = dev ? null : confirmationPayload(
     { ...order, paid_at: order.paid_at || order.created_at }, process.env.NEXT_PUBLIC_SITE_URL!
   );

@@ -34,7 +34,7 @@ const Stub = ({ children }) => React.createElement('span', null, children);
 const empty = { __esModule: true, default: () => null };
 const cardMocks = {
   'next/link': { __esModule: true, default: ({ children, href }) => React.createElement('a', { href }, children) },
-  './AddToCart': empty, './Cover': empty, './WishlistButton': empty,
+  './AddToCart': empty, './GstNote': empty, './Cover': empty, './WishlistButton': empty,
   './ProductTile': empty, './motion/Book3D': empty,
   './motion/Morph': { __esModule: true, default: Stub, morphName: s => s },
   '@/lib/store': { isStoreOwned: () => false },

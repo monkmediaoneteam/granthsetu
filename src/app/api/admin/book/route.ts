@@ -112,7 +112,7 @@ export async function POST(req: Request) {
       : action === 'status' ? ['action', 'slug', 'status']
       : action === 'price' ? ['action', 'slug', 'price']
       : ['action', 'slug', 'title', 'subtitle', 'price_inr', 'publisher', 'isbn', 'pages', 'year', 'cover', 'description', 'long_description', 'authorship', 'facts', 'highlights', 'active',
-         'category_slug', 'release_date', 'language', 'edition', 'file_format', 'author_slug', 'soon_price', 'trending'];
+         'category_slug', 'release_date', 'language', 'edition', 'file_format', 'author_slug', 'soon_price', 'trending', 'gst_rate'];
     if (!['save', 'release', 'archive', 'restore', 'create', 'pricing', 'status', 'price', 'delete', 'remove-cover'].includes(String(action)) || [...form.keys()].some(key => !allowed.includes(key) || form.getAll(key).length !== 1)) throw new PublishingError('Invalid book fields.');
     if (action === 'delete') {
       if (form.get('confirmed') !== 'on') throw new PublishingError('Confirm permanent deletion.');
@@ -243,7 +243,9 @@ export async function POST(req: Request) {
 
       const soonPrice = textField(form.get('soon_price'), 10);
       if (soonPrice && soonPrice !== 'show' && soonPrice !== 'hide') throw new PublishingError('Choose whether to show the price while Coming soon.');
-      const ownFacts = { ...(form.get('trending') === 'on' ? { _trending: 'true' } : {}), ...(soonPrice === 'hide' ? { _hide_price: 'true' } : {}) };
+      const gstRate = textField(form.get('gst_rate'), 10).replace(/%$/, '').trim();
+      if (gstRate && !(/^\d{1,3}(\.\d{1,2})?$/.test(gstRate) && Number(gstRate) <= 100)) throw new PublishingError('The GST rate is a number from 0 to 100. Leave it empty to use the store rate.');
+      const ownFacts = { ...(gstRate ? { _gst_rate: String(Number(gstRate)) } : {}), ...(form.get('trending') === 'on' ? { _trending: 'true' } : {}), ...(soonPrice === 'hide' ? { _hide_price: 'true' } : {}) };
 
       const rows = await sql`with changed as (
         update books set
@@ -256,7 +258,7 @@ export async function POST(req: Request) {
           facts            = (
             select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
             from jsonb_each(coalesce(books.facts, '{}'::jsonb)) as t(k, v)
-            where left(k,1) = '_' and k not in ('_hide_price', '_trending')
+            where left(k,1) = '_' and k not in ('_hide_price', '_trending', '_gst_rate')
           ) || ${JSON.stringify(facts)}::jsonb || ${JSON.stringify(ownFacts)}::jsonb,
           authorship       = ${authorship || null},
           price_inr        = ${pricePaise},

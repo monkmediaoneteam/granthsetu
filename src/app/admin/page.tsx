@@ -42,7 +42,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
     deliveryProblems(sql, 1),
     sql`select d.book_slug, coalesce(max(b.title), max(d.book_slug)) as title, sum(d.count)::int as total from downloads d left join books b on b.slug = d.book_slug group by d.book_slug having sum(d.count) > 0 order by total desc limit 6`,
     sql`select id, order_id, type, created_at::text from events order by created_at desc, id desc limit 8`,
-    sql`select (select count(*)::int from books) as books, (select count(*)::int from events where type = 'download.failed' and created_at > now() - interval '1 day') as failed`,
+    sql`select (select count(*)::int from books where coalesce(facts->>'_bundle_of','') = '') as books, (select count(*)::int from events where type = 'download.failed' and created_at > now() - interval '1 day') as failed`,
     demoCount().catch(() => 0),
   ]);
   const days = dayRows as Day[], [sales] = monthRows as { month: number; ever: number; orders: number }[], [counts] = countRows as { books: number; failed: number }[];

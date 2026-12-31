@@ -264,7 +264,7 @@ export async function getAnalytics(r: Range): Promise<Analytics> {
         with sold as (select distinct i->>'slug' as slug from orders o cross join lateral jsonb_array_elements(o.items) i
           where ${REAL} and ${PAID} and ${PAID_AT} >= ${LO(1)} and ${PAID_AT} < ${HI(2)})
         select b.slug, b.title, b.price_inr::int as price, count(*) over ()::int as total from books b
-        where b.active and not exists (select 1 from sold s where s.slug = b.slug) order by b.sort, b.title limit 50`, [rangeFrom, rangeTo]);
+        where b.active and coalesce(b.facts->>'_bundle_of','') = '' and not exists (select 1 from sold s where s.slug = b.slug) order by b.sort, b.title limit 50`, [rangeFrom, rangeTo]);
       return { total: num(rows[0]?.total), rows: rows.map((x) => ({ slug: String(x.slug), title: String(x.title), price: num(x.price) })) };
     }),
 

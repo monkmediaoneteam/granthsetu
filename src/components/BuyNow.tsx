@@ -9,5 +9,5 @@ export default function BuyNow({ slug, title, enabled, saleable }: { slug: strin
   const router = useRouter();
   if (!enabled || !saleable) return null;
   return <button type="button" className="btn btn-dark card-add" disabled={!cart.ready} aria-label={`Buy now: ${title}`}
-    onClick={() => { if (!cart.slugs.includes(slug)) cart.add(slug, { quiet: true }); router.push("/checkout"); }}><Zap size={17} aria-hidden="true" /> Buy now</button>;
+    onClick={() => { if (cart.slugs.includes(slug) || cart.inBundle(slug) || cart.add(slug, { quiet: true })) router.push("/checkout"); }}><Zap size={17} aria-hidden="true" /> Buy now</button>;
 }

@@ -17,6 +17,7 @@ import Book3D from "@/components/motion/Book3D";
 import Morph, { morphName } from "@/components/motion/Morph";
 import SampleViewer from "@/components/product/SampleViewer";
 import Price from "@/components/Price";
+import GstNote from "@/components/GstNote";
 import BookTabs from "@/components/product/BookTabs";
 import ShareButton from "@/components/product/ShareButton";
 import WishlistButton from "@/components/WishlistButton";
@@ -57,6 +58,8 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
   let sample: string | null = null;
   try { sample = safeUrl(book.sample_url); } catch { /* A malformed sample is not offered. */ }
   const others = records.filter((r) => r.slug !== book.slug && visibleBook(r)).map((r) => publicBook(r, now));
+  // A bundle's page lists the books inside it.
+  const inside = (book.parts ?? []).map((p) => publicBook(p, now));
   const byAuthor = book.author_slug ? others.filter((o) => o.author_slug === book.author_slug).slice(0, 12) : [];
   const similar = others.filter((o) => o.category_slug && o.category_slug === book.category_slug && !byAuthor.includes(o)).slice(0, 12);
   const details: [typeof BookOpen, string, string | number | null | undefined][] = [
@@ -66,7 +69,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
   const facts = Object.entries(book.facts || {}).filter(([k]) => !k.startsWith("_"));
   const paragraphs = (book.long_description || "").split(/\n\s*\n/).filter(Boolean);
   const tabs = [
-    (paragraphs.length || book.description) && { id: "about", label: "About the book", content: <div className="prose">{(paragraphs.length ? paragraphs : [book.description!]).map((p, i) => <p key={i}>{p}</p>)}</div> },
+    (paragraphs.length || book.description) && { id: "about", label: inside.length ? "About this bundle" : "About the book", content: <div className="prose">{(paragraphs.length ? paragraphs : [book.description!]).map((p, i) => <p key={i}>{p}</p>)}</div> },
     view.highlights.length && { id: "contents", label: "Contents", content: <ul className="contents-list">{view.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul> },
     facts.length && { id: "details", label: "More details", content: <table className="catalogue"><tbody>{facts.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table> },
     author && { id: "author", label: "About the author", content: <div className="prose"><p><strong>{author.name}</strong></p>{author.bio && <p>{author.bio}</p>}<p><Link className="text-link" href={`/authors/${encodeURIComponent(author.id)}`}>All books by {author.name}</Link></p></div> },
@@ -87,10 +90,11 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
           {book.authorship && <p className="product-author">by {book.author_slug ? <Link href={`/authors/${encodeURIComponent(book.author_slug)}`}>{book.authorship}</Link> : book.authorship}</p>}
           <ul className="tag-row">{category && <li><Link className="chip" href={`/category/${category.slug}`}>{category.name}</Link></li>}
             {view.language && <li><Link className="chip" href={`/search?language=${encodeURIComponent(view.language)}`}>{view.language}</Link></li>}
+            {inside.length > 0 && <li><span className="chip">Bundle of {inside.length} books</span></li>}
             {book.file_format && <li><span className="chip">{book.file_format}</span></li>}
             {book.pages && <li><span className="chip">{book.pages} pages</span></li>}</ul>
           <div className="buy-panel surface surface-lit">
-            <Price book={view} size="page" />
+            <Price book={view} size="page" /><GstNote rates={view.gstRates} />
             {view.offers.length > 0 && <ul className="offer-chips" aria-label="Offers">{view.offers.map((o) => <li key={o}><TicketPercent size={15} aria-hidden="true" />{o}</li>)}</ul>}
             <div className="buy-row"><BuyNow slug={book.slug} title={book.title} enabled={enabled} saleable={view.saleable} />
               <AddToCart slug={book.slug} title={book.title} enabled={enabled} saleable={view.saleable} saveable={view.saveable} variant="page" /></div>
@@ -101,6 +105,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
           <dl className="detail-strip">{details.filter(([, , v]) => v).map(([Icon, label, value]) => <div key={label}><dt><Icon size={14} aria-hidden="true" />{label}</dt><dd>{value}</dd></div>)}</dl>
         </div>
       </article>
+      {inside.length > 0 && <div className="section"><Carousel title={`Books in this bundle (${inside.length})`}>{inside.map((b) => <BookCard key={b.slug} book={b} enabled={enabled} />)}</Carousel></div>}
       <SectionList list={sectionsAt(banners, "book-below-details")} wrap="section" />
       <BookTabs tabs={tabs} />
       <SectionList list={sectionsAt(banners, "book-below-tabs")} wrap="section" />

@@ -57,6 +57,8 @@ const customerErrors: Record<string, { message: string; field?: Field }> = {
   "Enter a 10-digit Indian mobile number.": { message: "Enter a 10-digit Indian mobile number.", field: "phone" },
   "That is not a valid mobile number.": { message: "Enter a valid Indian mobile number.", field: "phone" },
   "A selected book is not available for sale.": { message: "A selected edition is no longer available to buy. Please review your selection." },
+  "A book is in your bag twice.": { message: "Two items in your bag include the same book. Remove one of them and try again." },
+  "Too many books in one order.": { message: "That is too many books for one order. Please split it into two." },
   "This order was refunded.": { message: "This order has been refunded. Please review it in your library." },
 };
 
@@ -163,7 +165,6 @@ export default function CheckoutForm({ books, initialSlug, enabled }: { books: P
         <p className="checkout-policy">By continuing, you agree to our <Link href="/terms">terms</Link> and <Link href="/refund-policy">refund policy</Link>. Digital editions are licensed for personal use.</p>
       </form>
       <aside className="order-summary"><h2>Your editions</h2>{selected.map((book) => <div className="summary-line with-cover" key={book.slug}><span className="summary-cover"><Cover src={book.cover} title={book.title} sizes="40px" /></span><span>{book.title}</span><span>{book.saleable && book.price > 0 ? rupees(book.price) : "Not yet on sale"}</span></div>)}
-        {totals && totals.tax > 0 && <div className="summary-line"><span>Tax</span><span>{rupees(totals.tax)}</span></div>}
         <PricingSummary pricing={pricing} coupon={coupon} setCoupon={setCoupon} fallback={totalLabel} />
         <p className="small muted mt-4">Prices and availability are checked again before payment. <Link href="/delivery-policy" className="underline">Delivery details</Link></p>
         <Link className="text-link mt-4" href={initialSlug ? `/books/${encodeURIComponent(initialSlug)}` : "/cart"}>Review selection <ArrowRight size={16} aria-hidden="true" /></Link>

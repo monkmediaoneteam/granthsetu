@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { isAdmin } from "@/lib/admin-auth";
 import { getOrder, sql } from "@/lib/db";
 import { rupees } from "@/lib/money";
+import { formatGstRate, gstTaxRows } from "@/lib/gst";
 import { eventLabel } from "@/lib/event-labels";
 import { canRefund, missingFiles } from "@/lib/order-actions";
 import { invoiceNo } from "@/lib/email";
@@ -57,10 +58,10 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
           <div className="am-card-body">
             <ul className="grid gap-3">{order.items.map((i) => <li key={i.slug} className="flex justify-between gap-4">
               <span className="min-w-0"><Link className="font-medium hover:underline" href={`/admin/books/${encodeURIComponent(i.slug)}`}>{i.title}</Link>
-                <span className="block text-ink-soft">{[i.edition, paid ? `${used(i.slug)} of 10 downloads used` : null].filter(Boolean).join(" · ")}</span></span>
+                <span className="block text-ink-soft">{[i.bundle ? `From the bundle ${i.bundle.title}` : null, i.edition, typeof i.gst_rate === "number" ? `GST ${formatGstRate(i.gst_rate)}` : null, paid ? `${used(i.slug)} of 10 downloads used` : null].filter(Boolean).join(" · ")}</span></span>
               <span className="whitespace-nowrap tabular-nums">{typeof i.list_price === "number" && i.list_price > i.price && <s className="mr-2 text-ink-soft">{rupees(i.list_price)}</s>}{rupees(i.price)}</span></li>)}</ul>
             <dl className="mt-4 grid gap-1 border-t border-line pt-4 tabular-nums">
-              {[["Subtotal", order.subtotal] as const, ...(order.discount ? [["Discount", -order.discount] as const] : []), ...(order.tax ? [["Tax", order.tax] as const] : [])].map(([label, amount]) =>
+              {[["Subtotal", order.subtotal] as const, ...(order.discount ? [["Discount", -order.discount] as const] : []), ...gstTaxRows(order).map((r) => [r.label, r.amount] as const)].map(([label, amount]) =>
                 <div key={label} className="flex justify-between gap-4 text-ink-soft"><dt>{label}</dt><dd>{rupees(amount)}</dd></div>)}
               <div className="flex justify-between gap-4 text-base font-semibold"><dt>Total</dt><dd>{rupees(order.total)}</dd></div>
             </dl>

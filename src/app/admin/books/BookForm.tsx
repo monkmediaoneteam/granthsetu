@@ -28,6 +28,8 @@ export default function BookForm({ book, categories, authors }: { book: Book; ca
       <label className="text-sm">Price while Coming soon<select name="soon_price" className={input} defaultValue={book.facts?._hide_price === "true" ? "hide" : "show"}>
         <option value="show">Show the price</option><option value="hide">Hide the price</option></select>
         <span className="mt-1 block text-xs text-ink-soft">The price always shows once the book is On sale.</span></label>
+      <label className="text-sm">GST rate, %<input name="gst_rate" inputMode="decimal" maxLength={6} className={input} defaultValue={book.facts?._gst_rate ?? ""} placeholder="Store rate" />
+        <span className="mt-1 block text-xs text-ink-soft">Leave empty to use the store rate. Only charged while GST is on in <a className="underline" href="/admin/gst">GST settings</a>.</span></label>
       {field("language", "Language", { maxLength: 60 })}
       {field("edition", "Edition", { maxLength: 120 })}
       {field("publisher", "Publisher", { maxLength: 200 })}

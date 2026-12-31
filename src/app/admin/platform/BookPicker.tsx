@@ -1,13 +1,15 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Check, Search, BookOpen, X } from "lucide-react";
+import BundleFields, { type BundleSettings } from "./BundleFields";
 
-export type PickerBook = { slug: string; title: string; cover?: string | null; category?: string | null; price?: number | null };
+export type PickerBook = { slug: string; title: string; cover?: string | null; category?: string | null; price?: number | null; regular?: number; onSale?: boolean };
 
 // Pick books by looking at them: a search box, a card per book, and a tray of what is chosen.
 // The order books are chosen in is the order they are saved (and shown on the store).
 
-export default function BookPicker({ books, selected }: { books: PickerBook[]; selected: string[] }) {
+// With `bundle`, the form can also sell the chosen books together.
+export default function BookPicker({ books, selected, bundle }: { books: PickerBook[]; selected: string[]; bundle?: BundleSettings }) {
   const known = useMemo(() => new Map(books.map((b) => [b.slug, b])), [books]);
   const [chosen, setChosen] = useState<string[]>(() => selected.filter((s) => known.has(s)));
   const [q, setQ] = useState("");
@@ -16,7 +18,8 @@ export default function BookPicker({ books, selected }: { books: PickerBook[]; s
   const shown = books.filter((b) => (!needle || b.title.toLowerCase().includes(needle) || (b.category ?? "").toLowerCase().includes(needle)) && (!onlyChosen || chosen.includes(b.slug)));
   const toggle = (slug: string) => setChosen((c) => (c.includes(slug) ? c.filter((s) => s !== slug) : [...c, slug]));
   const addShown = () => setChosen((c) => [...c, ...shown.map((b) => b.slug).filter((s) => !c.includes(s))]);
-  return <fieldset className="min-w-0 grid gap-3">
+  const selling = chosen.map((s) => known.get(s)).filter((b): b is PickerBook => !!b?.onSale);
+  return <div className="grid min-w-0 gap-4"><fieldset className="min-w-0 grid gap-3">
     <legend className="mb-1 text-sm font-medium">Books <span className="text-ink-soft font-normal">· {chosen.length} chosen</span></legend>
     {chosen.map((slug) => <input key={slug} type="hidden" name="book_slugs" value={slug} />)}
     {chosen.length > 0 && <ol className="flex flex-wrap gap-2" aria-label="Chosen books, in order">{chosen.map((slug, i) =>
@@ -41,5 +44,6 @@ export default function BookPicker({ books, selected }: { books: PickerBook[]; s
       </button></li>;
     })}</ul>
     {!shown.length && <p className="text-sm text-ink-soft">No books match.</p>}
-  </fieldset>;
+  </fieldset>
+  {bundle && <BundleFields initial={bundle} onSale={selling.length} prices={selling.map((b) => ({ price: b.price ?? 0, regular: b.regular ?? b.price ?? 0 }))} />}</div>;
 }

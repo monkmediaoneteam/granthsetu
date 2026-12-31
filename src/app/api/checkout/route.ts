@@ -10,11 +10,15 @@ import { isSaleable } from "@/lib/catalogue";
 import { canAccessOrder, getReader, grantGuestOrder, checkOrigin } from "@/lib/reader-auth";
 import { validateEmail, validatePhone, validateName } from "@/lib/validate";
 import { env } from "@/lib/env";
+import { getGstConfig } from "@/lib/site-settings";
+import { calculateGst, productGstRate } from "@/lib/gst";
+import { boughtLines, bundleOf, soldLines } from "@/lib/bundles";
 import { readLimitedBody, PublishingError } from "@/lib/submissions";
 import { normaliseCode, priceCart } from "@/lib/offers";
 import { cartLineContext, cartLines, customerHistory, loadOffers } from "@/lib/offer-data";
 
 export const runtime = "nodejs";
+const MAX_ORDER_LINES = 100;
 type CheckoutOrder = Order & { checkout_hash: string; payment_url: string | null; is_dev: boolean };
 const reply = (error: string, status: number) => NextResponse.json({ error }, { status });
 
@@ -95,7 +99,7 @@ export async function POST(req: Request) {
       try {
         const provider = await createMagicOrder({
           orderId: id, amountPaise: order.total, site: configuration.site,
-          items: order.items.map(i => ({ slug: i.slug, title: i.title, price: i.price })),
+          items: boughtLines(order.items),
         });
         await sql`
           with attached as (
@@ -116,7 +120,7 @@ export async function POST(req: Request) {
     // Everything pricing needs is read in one go with the rate-limit count; the checks below still run in the same order.
     const now = new Date();
     const context = cartLineContext();
-    const later = Promise.all([loadOffers(), customerHistory(email)]);
+    const later = Promise.all([loadOffers(), customerHistory(email), getGstConfig()]);
     context.catch(() => {}); later.catch(() => {});
     // shortcut: email cap can be bypassed by address rotation; add shared abuse controls if needed.
     const [recent, books] = await Promise.all([
@@ -126,8 +130,12 @@ export async function POST(req: Request) {
     if ((recent[0]?.n || 0) >= 10) return reply("Too many attempts. Please try again later.", 429);
     // Demo preview titles show prices but can never be bought.
     if (books.some(book => !book || !isSaleable(book) || book.facts?._demo === "true")) return reply("A selected book is not available for sale.", 409);
-    for (const book of books) {
-      if (!book?.file_url || !/^(pdf|epub)$/i.test(book.file_format || "")) return reply("Purchased file is not configured for delivery.", 503);
+    // A bundle is delivered as the books inside it, each with its own file.
+    const delivered = (books as Book[]).flatMap(book => bundleOf(book) ? book.parts ?? [] : [book]);
+    if (new Set(delivered.map(book => book.slug)).size !== delivered.length) return reply("A book is in your bag twice.", 409);
+    if (delivered.length > MAX_ORDER_LINES) return reply("Too many books in one order.", 409);
+    for (const book of delivered) {
+      if (!book.file_url || !/^(pdf|epub)$/i.test(book.file_format || "")) return reply("Purchased file is not configured for delivery.", 503);
       if (typeof book.file_sha256 !== "string" || book.file_sha256.length !== 64 || !/^[a-f0-9]{64}$/i.test(book.file_sha256))
         return reply("Purchased file integrity is not configured for delivery.", 503);
       if (book.file_url.startsWith("private:")) {
@@ -142,22 +150,40 @@ export async function POST(req: Request) {
       }
     }
     // The only pricing path: offers are priced on the server, and the customer must have seen this exact total.
-    const [[offers, customer], lines] = await Promise.all([later, cartLines(books as Book[], now, context)]);
-    const pricing = priceCart(lines, offers, { now, code: coupon || null, customer });
+    const [[offers, customer, gstConfig], lines] = await Promise.all([later, cartLines(books as Book[], now, context)]);
+    const priced = priceCart(lines, offers, { now, code: coupon || null, customer });
+    const sold = soldLines(books as Book[], priced.lines, now);
+    const gst = calculateGst(sold.map(l => ({ price: l.price, rate: productGstRate(l.book.facts) })), gstConfig);
+    const pricing = { ...priced, gst, total: priced.total + gst.tax };
     if (body.expectedTotal !== undefined && body.expectedTotal !== pricing.total)
       return NextResponse.json({ error: "Prices changed.", pricing }, { status: 409 });
-    const items = books.map((book, i) => ({
-      slug: book!.slug, title: book!.title, price: pricing.lines[i].price, discount: pricing.lines[i].discount, list_price: book!.price_inr,
-      file_url: book!.file_url, file_format: book!.file_format, file_sha256: book!.file_sha256,
-      edition: book!.edition || null,
+    const items = sold.map(({ book, price, discount, bundle }) => ({
+      slug: book.slug, title: book.title, price, discount, list_price: book.price_inr,
+      file_url: book.file_url, file_format: book.file_format, file_sha256: book.file_sha256,
+      edition: book.edition || null, ...(bundle ? { bundle } : {}),
+      ...(gstConfig.enabled ? { gst_rate: productGstRate(book.facts) ?? gstConfig.ratePercent } : {}),
     }));
-    const { subtotal, tax } = computeTotals(pricing.lines.map(l => l.base));
-    const total = pricing.total + tax;
+    const { subtotal } = computeTotals(pricing.lines.map(l => l.base));
+    const tax = gst.tax, total = pricing.total;
     const id = crypto.randomBytes(18).toString("base64url");
     // Offer columns exist only once the admin turned offers on, and offers apply only then.
-    const inserted = (pricing.applied.length ? await sql`
+    // The GST columns exist only once GST was switched on, and the split is written only then.
+    const discountTotal = pricing.applied.length ? pricing.discount : 0, applied = JSON.stringify(pricing.applied);
+    const inserted = (gstConfig.enabled ? (pricing.applied.length ? await sql`
+      insert into orders (id,name,email,phone,items,subtotal,tax,total,discount,offers,gst_rate,gst_mode,cgst,sgst,igst,gstin,checkout_key,checkout_hash,reader_id,is_dev,razorpay_order_id)
+      values (${id},${name},${email},${phone},${JSON.stringify(items)}::jsonb,${subtotal},${tax},${total},${discountTotal},${applied}::jsonb,
+        ${gst.gst_rate},${gst.gst_mode},${gst.cgst},${gst.sgst},${gst.igst},${gstConfig.gstin},
+        ${key},${hash},${reader?.id || null},${configuration.dev},${configuration.dev ? `nopay_${id}` : null})
+      on conflict (checkout_key) do nothing returning *
+    ` : await sql`
+      insert into orders (id,name,email,phone,items,subtotal,tax,total,gst_rate,gst_mode,cgst,sgst,igst,gstin,checkout_key,checkout_hash,reader_id,is_dev,razorpay_order_id)
+      values (${id},${name},${email},${phone},${JSON.stringify(items)}::jsonb,${subtotal},${tax},${total},
+        ${gst.gst_rate},${gst.gst_mode},${gst.cgst},${gst.sgst},${gst.igst},${gstConfig.gstin},
+        ${key},${hash},${reader?.id || null},${configuration.dev},${configuration.dev ? `nopay_${id}` : null})
+      on conflict (checkout_key) do nothing returning *
+    `) : pricing.applied.length ? await sql`
       insert into orders (id,name,email,phone,items,subtotal,tax,total,discount,offers,checkout_key,checkout_hash,reader_id,is_dev,razorpay_order_id)
-      values (${id},${name},${email},${phone},${JSON.stringify(items)}::jsonb,${subtotal},${tax},${total},${pricing.discount},${JSON.stringify(pricing.applied)}::jsonb,
+      values (${id},${name},${email},${phone},${JSON.stringify(items)}::jsonb,${subtotal},${tax},${total},${discountTotal},${applied}::jsonb,
         ${key},${hash},${reader?.id || null},${configuration.dev},${configuration.dev ? `nopay_${id}` : null})
       on conflict (checkout_key) do nothing returning *
     ` : await sql`

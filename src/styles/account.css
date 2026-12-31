@@ -19,6 +19,8 @@
   .summary-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-block: 10px; border-bottom: 1px dotted var(--line-2); font-size: 14px; }
   .summary-line.with-cover { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; }
   .summary-cover img { width: 40px; height: auto; border-radius: 2px; box-shadow: var(--shadow-e2); }
+  /* Too small for a title: without a cover image it is a plain block. */
+  .summary-cover .cover-fallback { width: 40px; aspect-ratio: 2 / 3; padding: 0; border-radius: 2px; font-size: 0; }
   .summary-total { border-bottom: 0; font-size: 18px; font-weight: 600; }
   .order-summary > .btn, .checkout-form > .btn { width: 100%; margin-top: 16px; }
   .checkout-steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; counter-reset: step; }
@@ -27,7 +29,7 @@
   .checkout-steps li[aria-current] { border-color: var(--forest); color: var(--ink); }
   .checkout-steps li[aria-current]::before { background: var(--forest); color: var(--cream); }
   @media (max-width: 480px) {
-    .checkout-steps { flex-wrap: nowrap; gap: 6px; }
+    .checkout-steps { gap: 6px; }
     .checkout-steps li { flex-shrink: 0; gap: 6px; padding: 5px 10px 5px 5px; font-size: 12px; white-space: nowrap; }
   }
   .checkout-form { display: grid; gap: 18px; padding: 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); box-shadow: var(--shadow-e2); }

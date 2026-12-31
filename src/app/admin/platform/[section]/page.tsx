@@ -3,12 +3,15 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronDown, Save, Trash2, Plus, Eye, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { isAdmin } from "@/lib/admin-auth";
-import { sql } from "@/lib/db";
+import { getBook, sql, type Book } from "@/lib/db";
+import { bundleOf, bundleRules } from "@/lib/bundles";
+import { isSaleable } from "@/lib/catalogue";
 import { contentSections, getAdminContent, type ContentSection } from "@/lib/content";
-import { currentPrice } from "@/lib/money";
+import { currentPrice, rupees } from "@/lib/money";
 import ActionForm from "@/components/ActionForm";
 import ModuleFields from "../ModuleFields";
 import BookPicker, { type PickerBook } from "../BookPicker";
+import type { BundleSettings } from "../BundleFields";
 import TitleAndSlug from "../TitleAndSlug";
 import ImageField from "@/components/ImageField";
 import { ProductRowEditor, ProductRowList } from "../ProductRows";
@@ -26,12 +29,15 @@ export default async function ContentPage({ params, searchParams }: { params: Pr
   const records = (await getAdminContent(selected))
     // Banners and their sections are managed on the Banners screens only.
     .filter(record => selected !== "modules" || (type ? record.type === type : record.type !== "banner" && record.type !== "banner-section"));
-  const books = selected === "collections" ? (await sql`select b.slug, b.title, b.cover, b.price_inr, b.sale_price_inr, b.sale_starts_at, b.sale_ends_at, c.name as category from books b left join categories c on c.slug = b.category_slug order by b.title` as { slug: string; title: string; cover: string | null; price_inr: number; sale_price_inr: number | null; sale_starts_at: string | null; sale_ends_at: string | null; category: string | null }[])
-    .map(({ price_inr, sale_price_inr, sale_starts_at, sale_ends_at, ...b }) => ({ ...b, price: currentPrice({ price_inr, sale_price_inr, sale_starts_at, sale_ends_at }).price })) : [];
+  const rows = selected === "collections" ? await sql`select b.*, c.name as category from books b left join categories c on c.slug = b.category_slug order by b.title` as (Book & { category: string | null })[] : [];
+  const books: PickerBook[] = rows.filter((b) => !bundleOf(b)).map((b) => ({ slug: b.slug, title: b.title, cover: b.cover, category: b.category,
+    price: currentPrice(b).price, regular: b.price_inr, onSale: isSaleable(b) && b.facts?._demo !== "true" }));
+  // The bundles on sale or paused, by collection.
+  const bundles = new Map(rows.filter(bundleOf).map((b) => [b.slug, { selling: b.active, ...bundleRules(b) }]));
   const collections = selected === "modules" ? await sql`select slug,title from content_collections order by title` as { slug: string; title: string }[] : [];
   const authors = selected === "modules" ? await sql`select id,name from author_profiles order by name` as { id: string; name: string }[] : [];
   const categories = selected === "modules" ? await sql`select slug,name from categories order by sort,name` as { slug: string; name: string }[] : [];
-  const options = { books, collections, authors, categories };
+  const options = { books, collections, authors, categories, bundles };
   if (selected === "collections") {
     const editing = edit ? records.find((r) => String(r.slug) === edit) : undefined;
     const saved_ = saved && <p className="mb-6 rounded-2 border border-brand/30 bg-brand/5 px-4 py-3 text-[15px] text-brand" role="status">Saved. The store is updated.</p>;
@@ -50,6 +56,11 @@ export default async function ContentPage({ params, searchParams }: { params: Pr
     const matches = records.filter((r) => !needle || String(r.title).toLowerCase().includes(needle) || String(r.slug).toLowerCase().includes(needle));
     const PAGE = 15, pages = Math.max(1, Math.ceil(matches.length / PAGE)), current = Math.min(pages, Math.max(1, Number.parseInt(page, 10) || 1));
     const shown = matches.slice((current - 1) * PAGE, current * PAGE);
+    // What each bundle on this page sells for right now, as the store reads it.
+    const sale = new Map(await Promise.all(shown.filter((r) => bundles.get(String(r.slug))?.selling).map(async (r) => {
+      const b = await getBook(String(r.slug));
+      return [String(r.slug), !b?.active ? "Bundle not for sale: needs two books On sale and the collection shown" : b.parts!.length < (r.book_slugs as string[]).length ? `${rupees(currentPrice(b).price)} · ${b.parts!.length} of ${(r.book_slugs as string[]).length} books On sale` : rupees(currentPrice(b).price)] as const;
+    })));
     const href = (n: number) => `/admin/platform/collections?${new URLSearchParams({ ...(needle ? { q: needle } : {}), ...(n > 1 ? { page: String(n) } : {}) })}`;
     return <section>
       {saved_}
@@ -63,12 +74,13 @@ export default async function ContentPage({ params, searchParams }: { params: Pr
       </div>
       <div className="overflow-hidden rounded-xl border border-line bg-white">
         <PhoneList label="Collections">{shown.map((r) => <PhoneRow key={String(r.slug)} href={`/admin/platform/collections?edit=${encodeURIComponent(String(r.slug))}`} title={String(r.title)}
-          meta={<><span className={`am-pill ${r.status === "published" ? "good" : ""}`}>{shownLabel(r)}</span><span>{bookCount(r)}</span></>} />)}</PhoneList>
+          meta={<><span className={`am-pill ${r.status === "published" ? "good" : ""}`}>{shownLabel(r)}</span><span>{bookCount(r)}</span>{sale.has(String(r.slug)) && <span>{sale.get(String(r.slug))}</span>}</>} />)}</PhoneList>
         <table className="am-desk w-full text-left text-sm">
-          <thead className="border-b border-line bg-bg-2 text-ink-soft"><tr><th className="p-3 font-medium">Collection</th><th className="p-3 font-medium">Books</th><th className="p-3 font-medium">Status</th></tr></thead>
+          <thead className="border-b border-line bg-bg-2 text-ink-soft"><tr><th className="p-3 font-medium">Collection</th><th className="p-3 font-medium">Books</th><th className="p-3 font-medium">Bundle price</th><th className="p-3 font-medium">Status</th></tr></thead>
           <tbody>{shown.map((r) => <tr key={String(r.slug)} className="border-b border-line last:border-0 hover:bg-bg-2">
             <td className="p-3"><Link href={`/admin/platform/collections?edit=${encodeURIComponent(String(r.slug))}`} className="font-medium text-brand hover:underline">{String(r.title)}</Link><span className="block text-xs text-ink-soft">{String(r.slug)}</span></td>
             <td className="p-3">{bookCount(r)}</td>
+            <td className="p-3">{sale.get(String(r.slug)) ?? <span className="text-ink-soft">Not sold as a bundle</span>}</td>
             <td className="p-3"><span className={`am-pill ${r.status === "published" ? "good" : ""}`}>{shownLabel(r)}</span></td></tr>)}</tbody></table>
         {!shown.length && <p className="p-8 text-center text-sm text-ink-soft">{records.length ? "No collections match this search." : "No collections yet. Use New collection to create the first one."}</p>}
       </div>
@@ -96,7 +108,7 @@ const shownLabel = (r: Record<string, unknown>) => r.status !== "published" ? "H
 // Dates are entered and shown in India time; the save route reads them that way.
 const indiaTime = (v: unknown) => v ? new Date(Date.parse(String(v)) + 330 * 60000).toISOString().slice(0, 16) : "";
 
-function Editor({ section, record = {}, books, collections, authors, categories }: { section: ContentSection; record?: Record<string, unknown>; books: PickerBook[]; collections: { slug: string; title: string }[]; authors: { id: string; name: string }[]; categories: { slug: string; name: string }[] }) {
+function Editor({ section, record = {}, books, collections, authors, categories, bundles }: { bundles: Map<string, BundleSettings>; section: ContentSection; record?: Record<string, unknown>; books: PickerBook[]; collections: { slug: string; title: string }[]; authors: { id: string; name: string }[]; categories: { slug: string; name: string }[] }) {
   const id = String(record.id ?? record.slug ?? "");
   const field = (name: string, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => <label className="text-sm">{label}<input name={name} className="field-input mt-1" defaultValue={String(record[name] ?? "")} {...extra} /></label>;
   const isModule = !["collections", "authors"].includes(section);
@@ -116,7 +128,7 @@ function Editor({ section, record = {}, books, collections, authors, categories 
       {isModule && field("link_label", "Link label", { maxLength: 100 })}
     </div>
     <label className="text-sm">{section === "authors" ? "Biography" : section === "testimonials" ? "Quote" : section === "collections" ? "Description" : "Text"}<textarea name="body" className="field-input mt-1" rows={4} maxLength={20000} defaultValue={String(record.body ?? (record.payload as Record<string, unknown> | undefined)?.quote ?? "")} /></label>
-    {section === "collections" && <BookPicker books={books} selected={Array.isArray(record.book_slugs) ? record.book_slugs as string[] : []} />}
+    {section === "collections" && <BookPicker books={books} selected={Array.isArray(record.book_slugs) ? record.book_slugs as string[] : []} bundle={bundles.get(id) ?? { selling: false, percent: 0, fixed: null }} />}
     <div className="grid gap-4 sm:grid-cols-3">
       <label className="text-sm">Status<select name="status" className="field-input mt-1" defaultValue={String(record.status ?? "published")}><option value="published">Shown on the store</option><option value="draft">Hidden</option>{record.status === "archived" && <option value="archived">Hidden (archived)</option>}</select></label>
       {field("publish_at", "Show from (India time, optional)", { type: "datetime-local", defaultValue: indiaTime(record.publish_at) })}

@@ -4,12 +4,12 @@ import { Drawer } from "@base-ui/react/drawer";
 import Link, { useLinkStatus } from "next/link";
 import {
   ChartNoAxesColumn, FolderTree, HardDrive, Image, Layers, LayoutDashboard, LayoutList,
-  LoaderCircle, Menu, Package, Mail, Palette, PenLine, Search, Settings2, ShoppingBag, Tag, Truck, Users, X,
+  LoaderCircle, Menu, Package, Percent, Mail, Palette, PenLine, Search, Settings2, ShoppingBag, Tag, Truck, Users, X,
 } from "lucide-react";
 import { ADMIN_SCREENS, type AdminSection } from "@/lib/admin-screens";
 
 const ICONS: Record<string, ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>> = {
-  overview: LayoutDashboard, analytics: ChartNoAxesColumn, orders: ShoppingBag, customers: Users, books: Package, offers: Tag, categories: FolderTree,
+  overview: LayoutDashboard, analytics: ChartNoAxesColumn, orders: ShoppingBag, customers: Users, books: Package, offers: Tag, gst: Percent, categories: FolderTree,
   authors: PenLine, reviews: Mail, collections: Layers, banners: Image, seo: Search, homepage: LayoutList, theme: Palette, modules: Settings2, delivery: Truck, storage: HardDrive,
 };
 const GROUPS = ["Store", "Content", "Platform"] as const;

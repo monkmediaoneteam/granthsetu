@@ -1,6 +1,8 @@
 import type { Book } from "@/lib/db";
 import { isSaleable } from "@/lib/catalogue";
 import { currentPrice } from "@/lib/money";
+import { bundleOf } from "@/lib/bundles";
+import { productGstRate } from "@/lib/gst";
 
 export type ReadingBook = Book;
 
@@ -13,6 +15,10 @@ export type PublicBook = Pick<ReadingBook,
   "price_inr" | "file_format" | "pages" | "year" | "subject" | "language" | "edition" | "author_slug" | "isbn"
 > & { highlights: string[]; saleable: boolean; saveable: boolean; category_slug: string | null; release_date: string | null;
   price: number; regular: number; onSale: boolean; saving: number; comingSoon: boolean; hidePrice: boolean; trending: boolean;
+  /** How many books are in this bundle; 0 for a single book. */
+  bundle: number;
+  /** Its own GST rate (null = the store rate); one per book for a bundle. */
+  gstRates: (number | null)[];
   /** Badges of live offers on this book, filled by the store loaders; [] when none. */
   offers: string[] };
 
@@ -34,5 +40,6 @@ export function publicBook(book: ReadingBook, now: Date = new Date()): PublicBoo
     category_slug: book.category_slug ?? null, release_date: release,
     // A book set to hide its price until it is on sale sends no price to the storefront at all.
     ...(hidePrice ? { price: 0, regular: 0, onSale: false, saving: 0, price_inr: 0 } : currentPrice(book, now)),
-    comingSoon: !isSaleable(book), hidePrice, trending: book.facts?._trending === "true", offers: [] };
+    comingSoon: !isSaleable(book), hidePrice, trending: book.facts?._trending === "true",
+    bundle: bundleOf(book) ? book.parts?.length ?? 0 : 0, gstRates: bundleOf(book) ? (book.parts ?? []).map((p) => productGstRate(p.facts)) : [productGstRate(book.facts)], offers: [] };
 }

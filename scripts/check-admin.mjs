@@ -583,8 +583,8 @@ try {
   await expect(page.getByText('No paid orders in this range.').first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Last 7 days', exact: true })).toBeVisible();
 
-  // The deliberate refused saves (bad colour, bad JSON-LD, ...) answer 400 and the browser logs that; anything else is a real error.
-  assert.deepEqual(errors.filter((e) => !/^console: Failed to load resource: the server responded with a status of 400/.test(e)), []);
+  // The deliberate refused saves (bad colour, bad JSON-LD, ...) answer 400 or 409 and the browser logs that; anything else is a real error.
+  assert.deepEqual(errors.filter((e) => !/^console: Failed to load resource: the server responded with a status of (400|409)/.test(e)), []);
 } finally { await browser.close(); }
 await import('./check-banner-controls.mjs');
 console.log('Admin browser check passed: sign-in, every section, draft product, details reflected in store, save errors shown, visibility and bulk actions reflected in store, banner table with edit and delete, banner and section pages, size presets and fit, new and deleted sections, image required, ended band hidden, banner schedule kept, category address made from the name, SEO manager (filter, live counters and previews, save, storefront tags, sitemap, site defaults, reset), homepage sections (add, edit, reorder, hide, duplicate, blocks, delete, reset) and theme reflected on the storefront.');

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { load } from './test-commerce.mjs';
 
+let gst = { enabled: false, ratePercent: 0, mode: 'intra', gstin: '' };
 const books = new Map([
   ['a', { slug: 'a', title: 'A', cover: null, authorship: 'X', price_inr: 29900, sale_price_inr: 25200, active: true, file_url: 'private:a.pdf', release_approved: true, scan_status: 'clean' }],
   ['hidden', { slug: 'hidden', title: 'H', price_inr: 100, active: false }],
 ]);
 const route = load('src/app/api/cart/summary/route.ts', {
   '@/lib/db': { getBook: async slug => books.get(slug) ?? null },
+  '@/lib/site-settings': { getGstConfig: async () => gst },
   '@/lib/reader-auth': { checkOrigin: req => req.headers.get('origin') === 'https://example.com' },
   '@/lib/offer-data': {
     cartLineContext: async () => ({ categories: [], collections: [] }),
@@ -21,6 +23,11 @@ const ok = await (await post({ slugs: ['missing', 'a', 'hidden'] })).json();
 assert.deepEqual(ok.books.map(b => [b.slug, b.price, b.regular, b.onSale]), [['a', 25200, 29900, true]]);
 assert.ok(!('file_url' in ok.books[0]));
 assert.equal(ok.pricing.total, 25200, 'no code, no coupon discount');
+assert.equal(ok.pricing.gst.tax, 0, 'GST is off by default');
+gst = { enabled: true, ratePercent: 18, mode: 'intra', gstin: '' };
+const taxed = (await (await post({ slugs: ['a'], coupon: 'ten' })).json()).pricing;
+assert.deepEqual([taxed.gst.tax, taxed.gst.cgst, taxed.gst.sgst, taxed.total], [4082, 2041, 2041, 26762], 'GST is charged after the discount');
+gst = { ...gst, enabled: false };
 const coded = await (await post({ slugs: ['a'], coupon: ' ten ' })).json();
 assert.equal(coded.pricing.total, 22680); assert.equal(coded.pricing.coupon.ok, true);
 assert.equal((await (await post({ slugs: ['a'], coupon: 'NOPE' })).json()).pricing.coupon.message, 'This code is not valid.');

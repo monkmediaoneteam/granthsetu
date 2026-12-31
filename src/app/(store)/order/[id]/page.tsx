@@ -1,5 +1,6 @@
 import { getOrder, sql } from "@/lib/db";
 import { orderSavings, rupees } from "@/lib/money";
+import { gstTaxRows } from "@/lib/gst";
 import { mintDownloadToken } from "@/lib/token";
 import { settleFromRazorpay } from "@/lib/settle";
 import CopyLinkButton from "@/components/CopyLinkButton";
@@ -119,6 +120,7 @@ export default async function OrderPage({
                 >
                   <div>
                     <p className="m-0 font-medium">{item.title}</p>
+                    {item.bundle && <p className="mt-1 text-sm text-ink-soft">From {item.bundle.title}</p>}
                     <p className="eyebrow mt-1.5">
                       {n === undefined ? 'Delivery is being prepared' : `${n} of ${MAX_DOWNLOADS} downloads used`}
                     </p>
@@ -142,11 +144,14 @@ export default async function OrderPage({
 
       <hr className="mb-6 border-line" />
       <dl className="grid gap-2.5 text-[15px]">
+        {order.tax > 0 && [{ label: "Before tax", amount: order.total - order.tax }, ...gstTaxRows(order)].map((r) => <div key={r.label} className="flex justify-between">
+          <dt className="eyebrow">{r.label}</dt><dd className="m-0 font-mono">{rupees(r.amount)}</dd></div>)}
         <div className="flex justify-between">
           <dt className="eyebrow">{paid ? "Total paid" : "Amount"}</dt>
           <dd className="m-0 font-mono">{rupees(order.total)}</dd>
-          {orderSavings(order) > 0 && <><dt className="text-offer">You saved</dt><dd className="m-0 font-mono">{rupees(orderSavings(order))}</dd></>}
         </div>
+        {orderSavings(order) > 0 && <div className="flex justify-between"><dt className="text-offer">You saved</dt><dd className="m-0 font-mono">{rupees(orderSavings(order))}</dd></div>}
+        {order.tax > 0 && order.gstin && <div className="flex justify-between"><dt className="eyebrow">Seller GSTIN</dt><dd className="m-0 font-mono">{order.gstin}</dd></div>}
         <div className="flex justify-between">
           <dt className="eyebrow">Sent to</dt>
           <dd className="m-0">{order.email}</dd>

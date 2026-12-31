@@ -43,6 +43,8 @@ export default async function EditProduct({
   const canReleaseSubmission = ((reviewed as { n: number }[])[0]?.n ?? 0) > 0 || !!b0(rows)?.submission_id;
   const b = (rows as AdminProduct[])[0];
   if (!b) notFound();
+  // A bundle is edited on its collection.
+  if (b.facts?._bundle_of) redirect(`/admin/platform/collections?edit=${encodeURIComponent(b.facts._bundle_of)}`);
   const orders = (sold as { orders: number }[])[0]?.orders ?? 0;
   const status = productStatus(b);
   const now = new Date();

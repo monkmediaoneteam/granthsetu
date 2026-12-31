@@ -23,7 +23,7 @@ export default async function AdminSearchPage({ searchParams }: { searchParams: 
   const needle = q.toLowerCase(), like = `%${needle.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
   const [orders, books, collections, categories] = q ? await Promise.all([
     listOrders(parseOrderFilter({ q }), MAX),
-    sql`select slug, title from books where lower(title) like ${like} or slug like ${like} order by title limit ${MAX + 1}` as unknown as Promise<{ slug: string; title: string }[]>,
+    sql`select slug, title from books where coalesce(facts->>'_bundle_of','') = '' and (lower(title) like ${like} or slug like ${like}) order by title limit ${MAX + 1}` as unknown as Promise<{ slug: string; title: string }[]>,
     sql`select slug, title from content_collections where lower(title) like ${like} or slug like ${like} order by title limit ${MAX}` as unknown as Promise<{ slug: string; title: string }[]>,
     sql`select slug, name from categories where lower(name) like ${like} order by name limit ${MAX}` as unknown as Promise<{ slug: string; name: string }[]>,
   ]) : [{ rows: [], total: 0 }, [], [], []];
